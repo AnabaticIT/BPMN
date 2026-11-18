@@ -1,0 +1,511 @@
+import dagre from "@dagrejs/dagre";
+import {
+  allLanes,
+  collaboration,
+  create,
+  is,
+  moddle,
+  processes,
+  walk,
+} from "./model";
+import { dimensions, labelDimensions, profile } from "./rules";
+import { intersects, makeRouter } from "./router";
+
+const snap = (n) => Math.ceil(n / 20) * 20;
+const externalLabel = (e) =>
+  ["event", "data", "gateway"].includes(profile(e)?.shape) && e.name;
+export function layout(definitions) {
+  let failure;
+  for (let density = 0; density < 4; density++) {
+    try {
+      return layoutAtDensity(definitions, density);
+    } catch (error) {
+      if (error.code !== "LAYOUT_SPACE") throw error;
+      failure = error;
+    }
+  }
+  throw new Error(
+    `Automatic layout could not safely route this process after expanding its spacing. The edit has not been applied. ${failure.message}`,
+  );
+}
+function layoutAtDensity(definitions, density) {
+  const shapes = [],
+    connections = [],
+    labels = [];
+  const oldShapes = new Map(
+    (definitions.diagrams?.[0]?.plane?.planeElement || [])
+      .filter((e) => isDIShape(e))
+      .map((e) => [e.bpmnElement?.id, e]),
+  );
+  function scopeLayout(scope, originX, originY, asPool = false) {
+    const nodes = [
+      ...(scope.flowElements || []).filter(
+        (e) => !is(e, "SequenceFlow") && !is(e, "DataObject"),
+      ),
+      ...(scope.artifacts || []).filter(
+        (e) => is(e, "TextAnnotation") || is(e, "Group"),
+      ),
+    ].filter((e) => !is(e, "BoundaryEvent"));
+    if (nodes.length > 250)
+      throw new Error(
+        "Use subprocesses to keep each process scope under 250 elements.",
+      );
+    const boundaries = (scope.flowElements || []).filter((e) =>
+      is(e, "BoundaryEvent"),
+    );
+    const edges = [
+      ...(scope.flowElements || []).filter((e) => is(e, "SequenceFlow")),
+      ...(scope.artifacts || []).filter((e) => is(e, "Association")),
+    ];
+    const sizes = new Map();
+    for (const node of nodes) {
+      if (!profile(node) && !is(node, "Group"))
+        throw new Error(
+          `Automatic layout does not yet support ${node.$type}. The original file has not been replaced.`,
+        );
+      if (is(node, "Group"))
+        throw new Error(
+          "BPMN groups are not yet supported by automatic layout. Remove the group in the source tool before importing.",
+        );
+      if (is(node, "SubProcess") && node.flowElements?.length) {
+        const nested = scopeLayout(node, 0, 0);
+        sizes.set(node.id, [
+          Math.max(240, nested.width),
+          Math.max(180, nested.height),
+          nested,
+        ]);
+      } else sizes.set(node.id, dimensions(node));
+    }
+    const g = new dagre.graphlib.Graph({ multigraph: true });
+    g.setGraph({
+      rankdir: "LR",
+      nodesep: 80 + density * 40,
+      ranksep: 70 + density * 80,
+      edgesep: 30,
+      marginx: 0,
+      marginy: 0,
+    });
+    g.setDefaultEdgeLabel(() => ({}));
+    for (const n of nodes) {
+      const [width, height] = sizes.get(n.id);
+      const [lw, lh] = externalLabel(n) ? labelDimensions(n.name) : [0, 0];
+      g.setNode(n.id, {
+        width:
+          Math.max(width, lw) +
+          (boundaries.some((b) => b.attachedToRef === n) ? 160 : 0),
+        height: height + lh + 20,
+      });
+    }
+    for (const e of edges)
+      if (g.hasNode(e.sourceRef?.id) && g.hasNode(e.targetRef?.id))
+        g.setEdge(e.sourceRef.id, e.targetRef.id, {}, e.id);
+    dagre.layout(g);
+    const lanes = allLanes(scope),
+      leaves = lanes.filter((l) => !l.childLaneSet?.lanes?.length);
+    const rows = leaves.length ? [...leaves] : [null];
+    const inLane = (node, lane) => {
+      if (lane.flowNodeRef?.includes(node)) return true;
+      if (is(node, "FlowNode")) return false;
+      return edges.some(
+        (e) =>
+          (e.targetRef === node && lane.flowNodeRef?.includes(e.sourceRef)) ||
+          (e.sourceRef === node && lane.flowNodeRef?.includes(e.targetRef)),
+      );
+    };
+    const unassigned = nodes.filter((n) => !leaves.some((l) => inLane(n, l)));
+    if (leaves.length && unassigned.length) rows.push(null);
+    const localShapes = [],
+      localConnections = [],
+      localLabels = [];
+    const laneDepth = (lane) => {
+      let depth = 0,
+        parent = lane.$parent?.$parent;
+      while (is(parent, "Lane")) {
+        depth++;
+        parent = parent.$parent?.$parent;
+      }
+      return depth;
+    };
+    const maxDepth = Math.max(0, ...lanes.map(laneDepth));
+    const leftPadding = (asPool ? 100 : 60) + maxDepth * 30;
+    const edgeLabelSpace = Math.max(
+      20,
+      ...edges
+        .filter((e) => e.name)
+        .map((e) => labelDimensions(e.name, true)[1]),
+    );
+    let y = leaves.length ? 0 : 40;
+    const laneBounds = new Map();
+    for (const lane of rows) {
+      const members = nodes.filter((n) =>
+        lane ? inLane(n, lane) : unassigned.includes(n),
+      );
+      const tracks = [];
+      for (const node of members.toSorted(
+        (a, b) =>
+          g.node(a.id).y - g.node(b.id).y || g.node(a.id).x - g.node(b.id).x,
+      )) {
+        const [width, height, nested] = sizes.get(node.id);
+        const x = snap(leftPadding + g.node(node.id).x - width / 2);
+        let track = tracks.findIndex(
+          (t) =>
+            !t.nodes.some(
+              (n) => x < n.x + n.width + 60 && x + width + 60 > n.x,
+            ),
+        );
+        if (track === -1) {
+          track = tracks.length;
+          tracks.push({ height: 0, nodes: [] });
+        }
+        const r = { element: node, x, y: 0, width, height, nested };
+        tracks[track].nodes.push(r);
+        tracks[track].height = Math.max(
+          tracks[track].height,
+          height +
+            (externalLabel(node) ? labelDimensions(node.name)[1] + 10 : 0) +
+            boundaries.filter((b) => b.attachedToRef === node).length * 60,
+        );
+      }
+      const top = y;
+      if (!tracks.length) y += 200;
+      for (const track of tracks) {
+        const h =
+          Math.max(200, snap(track.height + 80 + edgeLabelSpace)) +
+          density * 80;
+        const nodeHeight = Math.max(...track.nodes.map((r) => r.height));
+        for (const r of track.nodes) {
+          r.y = snap(y + 50 + (nodeHeight - r.height) / 2);
+          localShapes.push(r);
+        }
+        y += h;
+      }
+      if (lane?.name)
+        y = Math.max(y, top + snap(Math.ceil(lane.name.length / 2) * 7 + 40));
+      if (lane)
+        laneBounds.set(lane.id, {
+          element: lane,
+          x: 30 + laneDepth(lane) * 30,
+          y: top,
+          height: y - top,
+        });
+    }
+    const width = snap(
+      Math.max(
+        660,
+        ...localShapes.map(
+          (r) =>
+            r.x +
+            r.width +
+            100 +
+            (boundaries.some((b) => b.attachedToRef === r.element) ? 160 : 0),
+        ),
+      ),
+    );
+    const height = snap(y + (leaves.length ? 0 : 50));
+    if (leaves.length) {
+      for (const lane of lanes.toReversed()) {
+        if (lane.childLaneSet?.lanes?.length) {
+          const children = lane.childLaneSet.lanes
+            .map((l) => laneBounds.get(l.id))
+            .filter(Boolean);
+          if (children.length)
+            laneBounds.set(lane.id, {
+              element: lane,
+              x: 30 + laneDepth(lane) * 30,
+              y: Math.min(...children.map((b) => b.y)),
+              height:
+                Math.max(...children.map((b) => b.y + b.height)) -
+                Math.min(...children.map((b) => b.y)),
+            });
+        }
+      }
+    }
+    for (const b of boundaries) {
+      const parent = localShapes.find((r) => r.element === b.attachedToRef);
+      if (!parent)
+        throw new Error(
+          "A boundary event must be attached to an activity in its process scope.",
+        );
+      const index = boundaries
+        .filter((e) => e.attachedToRef === b.attachedToRef)
+        .indexOf(b);
+      if ((index + 1) * 60 > parent.width - 10) {
+        parent.width = snap((index + 1) * 60 + 20);
+        throw new Error(
+          "This activity has too many boundary events for its reserved space. Use a subprocess to separate handlers.",
+        );
+      }
+      localShapes.push({
+        element: b,
+        x: parent.x + 20 + index * 60,
+        y: parent.y + parent.height - 20,
+        width: 40,
+        height: 40,
+      });
+    }
+    for (const r of localShapes)
+      if (externalLabel(r.element)) {
+        const [width, height] = labelDimensions(r.element.name);
+        const host = is(r.element, "BoundaryEvent")
+          ? localShapes.find((s) => s.element === r.element.attachedToRef)
+          : null;
+        const boundaryIndex = host
+          ? boundaries
+              .filter((b) => b.attachedToRef === host.element)
+              .indexOf(r.element)
+          : 0;
+        const label = {
+          x: host
+            ? host.x + host.width + 20
+            : snap(r.x + r.width / 2 - width / 2),
+          y: host
+            ? host.y + host.height + 40 + boundaryIndex * 50
+            : r.y + r.height + 10,
+          width,
+          height,
+          element: r.element,
+        };
+        localLabels.push(label);
+        r.label = label;
+      }
+    const route = makeRouter([...localShapes, ...localLabels], {
+      x: asPool ? 75 : 20,
+      y: 20,
+      width: width - (asPool ? 100 : 40),
+      height: height - 40,
+    });
+    const byId = new Map(localShapes.map((s) => [s.element.id, s]));
+    for (const edge of edges) {
+      const source = byId.get(edge.sourceRef?.id),
+        target = byId.get(edge.targetRef?.id);
+      if (!source || !target)
+        throw new Error(
+          "A connection points outside its process scope. Fix the source BPMN before importing.",
+        );
+      const points = route(source, target);
+      const r = { element: edge, points };
+      if (edge.name) {
+        const segments = points
+          .slice(1)
+          .map((p, i) => ({
+            a: points[i],
+            b: p,
+            length: Math.abs(points[i].x - p.x) + Math.abs(points[i].y - p.y),
+          }))
+          .toSorted((a, b) => b.length - a.length);
+        const [lw, lh] = labelDimensions(edge.name, true);
+        search: for (const s of segments) {
+          const horizontal = s.a.y === s.b.y;
+          for (const t of [0.5, 0.25, 0.75])
+            for (const shift of [-25, 15, -45, 35, -65, 55]) {
+              const label = {
+                element: edge,
+                x: snap(
+                  s.a.x + (s.b.x - s.a.x) * t - (horizontal ? lw / 2 : -8),
+                ),
+                y: snap(
+                  s.a.y +
+                    (s.b.y - s.a.y) * t +
+                    shift -
+                    (shift < 0 ? lh - 20 : 0),
+                ),
+                width: lw,
+                height: lh,
+              };
+              if (
+                label.x < 75 ||
+                label.y < 10 ||
+                label.x + label.width > width ||
+                label.y + label.height > height
+              )
+                continue;
+              if (
+                ![...localShapes, ...localLabels].some((o) =>
+                  intersects(label, o, 5),
+                )
+              ) {
+                r.label = label;
+                localLabels.push(label);
+                break search;
+              }
+            }
+        }
+        if (!r.label) {
+          const error = new Error("A connection label needs more space.");
+          error.code = "LAYOUT_SPACE";
+          throw error;
+        }
+      }
+      localConnections.push(r);
+    }
+    const offsetShape = (s, x, y) => {
+      const out = { ...s, x: s.x + x, y: s.y + y };
+      if (s.label)
+        out.label = { ...s.label, x: s.label.x + x, y: s.label.y + y };
+      return out;
+    };
+    const offsetConnection = (c, x, y) => ({
+      ...c,
+      points: c.points.map((p) => ({ x: p.x + x, y: p.y + y })),
+      ...(c.label
+        ? { label: { ...c.label, x: c.label.x + x, y: c.label.y + y } }
+        : {}),
+    });
+    const resultShapes = [];
+    for (const s of localShapes) {
+      resultShapes.push(offsetShape(s, originX, originY));
+      if (s.nested) {
+        resultShapes.push(
+          ...s.nested.shapes.map((n) =>
+            offsetShape(n, originX + s.x, originY + s.y),
+          ),
+        );
+        localConnections.push(
+          ...s.nested.connections.map((c) => offsetConnection(c, s.x, s.y)),
+        );
+      }
+    }
+    resultShapes.push(
+      ...[...laneBounds.values()].map((s) => ({
+        ...s,
+        x: originX + s.x,
+        y: originY + s.y,
+        width: width - s.x,
+      })),
+    );
+    return {
+      width,
+      height,
+      shapes: resultShapes,
+      connections: localConnections.map((c) =>
+        offsetConnection(c, originX, originY),
+      ),
+    };
+  }
+  const c = collaboration(definitions);
+  let y = 60;
+  const seen = new Set();
+  for (const pool of c?.participants || []) {
+    let result;
+    if (pool.processRef) {
+      seen.add(pool.processRef);
+      result = scopeLayout(pool.processRef, 60, y, true);
+    } else result = { width: 660, height: 180, shapes: [], connections: [] };
+    const requiredHeight = snap(
+      Math.ceil((pool.name || "").length / 2) * 7 + 40,
+    );
+    if (requiredHeight > result.height) {
+      const previousBottom = y + result.height;
+      for (const s of result.shapes)
+        if (is(s.element, "Lane") && s.y + s.height === previousBottom)
+          s.height += requiredHeight - result.height;
+      result.height = requiredHeight;
+    }
+    shapes.push(
+      { element: pool, x: 60, y, width: result.width, height: result.height },
+      ...result.shapes,
+    );
+    connections.push(...result.connections);
+    y += result.height + 120;
+  }
+  for (const process of processes(definitions))
+    if (!seen.has(process)) {
+      const result = scopeLayout(process, 60, y);
+      shapes.push(...result.shapes);
+      connections.push(...result.connections);
+      y += result.height + 120;
+    }
+  const allObstacles = shapes.filter(
+    (s) =>
+      !is(s.element, "Participant") &&
+      !is(s.element, "Lane") &&
+      !is(s.element, "SubProcess"),
+  );
+  if (c?.messageFlows?.length) {
+    const right = Math.max(...shapes.map((s) => s.x + s.width)) + 300;
+    const route = makeRouter(allObstacles, {
+      x: 10,
+      y: 10,
+      width: right,
+      height: y,
+    });
+    for (const edge of c.messageFlows) {
+      const source = shapes.find((s) => s.element === edge.sourceRef),
+        target = shapes.find((s) => s.element === edge.targetRef);
+      if (!source || !target)
+        throw new Error(
+          "A message flow has an unresolved participant or element.",
+        );
+      const points = route(source, target);
+      const r = { element: edge, points };
+      if (edge.name) {
+        const p = points[Math.floor(points.length / 2)];
+        r.label = { x: p.x + 10, y: p.y - 30, width: 100, height: 30 };
+      }
+      connections.push(r);
+    }
+  }
+  const plane = moddle.create("bpmndi:BPMNPlane", {
+    id: "Plane_Studio",
+    bpmnElement: c || processes(definitions)[0],
+    planeElement: [],
+  });
+  const shapeDI = shapes.toSorted((a, b) => {
+    const order = (s) =>
+      is(s.element, "Participant")
+        ? 0
+        : is(s.element, "Lane")
+          ? 1
+          : is(s.element, "SubProcess")
+            ? 2
+            : 3;
+    return order(a) - order(b);
+  });
+  for (const s of shapeDI) {
+    const di = moddle.create("bpmndi:BPMNShape", {
+      id: `DI_${s.element.id}`,
+      bpmnElement: s.element,
+      bounds: moddle.create("dc:Bounds", {
+        x: s.x,
+        y: s.y,
+        width: s.width,
+        height: s.height,
+      }),
+    });
+    if (is(s.element, "Participant") || is(s.element, "Lane"))
+      di.isHorizontal = true;
+    if (is(s.element, "SubProcess"))
+      di.isExpanded = Boolean(s.element.flowElements?.length);
+    if (is(s.element, "ExclusiveGateway")) di.isMarkerVisible = true;
+    const old = oldShapes.get(s.element.id);
+    if (old?.isMessageVisible) di.isMessageVisible = true;
+    if (s.label) di.label = labelDI(s.label);
+    plane.planeElement.push(di);
+  }
+  for (const e of connections) {
+    const di = moddle.create("bpmndi:BPMNEdge", {
+      id: `DI_${e.element.id}`,
+      bpmnElement: e.element,
+      waypoint: e.points.map((p) => moddle.create("dc:Point", p)),
+    });
+    if (e.label) di.label = labelDI(e.label);
+    plane.planeElement.push(di);
+  }
+  definitions.diagrams = [
+    moddle.create("bpmndi:BPMNDiagram", { id: "Diagram_Studio", plane }),
+  ];
+  return { shapes, connections, labels };
+}
+function isDIShape(e) {
+  return e.$type === "bpmndi:BPMNShape";
+}
+function labelDI(r) {
+  return moddle.create("bpmndi:BPMNLabel", {
+    bounds: moddle.create("dc:Bounds", {
+      x: r.x,
+      y: r.y,
+      width: r.width,
+      height: r.height,
+    }),
+  });
+}

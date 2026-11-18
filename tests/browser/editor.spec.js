@@ -1,0 +1,190 @@
+import { test, expect } from "@playwright/test";
+async function ready(page, count = 7) {
+  await expect(page.locator(".canvas-heading p")).toContainText(
+    `${count} steps`,
+  );
+  await expect(page.getByText("Arranging process…")).toHaveCount(0);
+  await expect(page.locator(".djs-shape").first()).toBeVisible();
+}
+test("insert, edit properties, move lane, undo/redo and persist without free placement", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await ready(page);
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  await expect(name).toHaveValue("Review request");
+  const selectedId = await page.locator(".inspector .element-id").innerText();
+  const readBounds = () =>
+    page.evaluate((id) => {
+      const data = JSON.parse(localStorage.getItem("bpmn-studio:v1"));
+      const xml = new DOMParser().parseFromString(
+        data.documents[0].xml,
+        "application/xml",
+      );
+      return (
+        [...xml.getElementsByTagNameNS("*", "BPMNShape")].find(
+          (e) => e.getAttribute("bpmnElement") === id,
+        ).textContent +
+        [...xml.getElementsByTagNameNS("*", "BPMNShape")].find(
+          (e) => e.getAttribute("bpmnElement") === id,
+        ).innerHTML
+      );
+    }, selectedId);
+  const original = await readBounds();
+  const shape = page.locator(
+    `.djs-shape[data-element-id="${selectedId}"] .djs-visual`,
+  );
+  const box = await shape.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 115, box.y + 130, { steps: 8 });
+  await page.mouse.up();
+  expect(await readBounds()).toBe(original);
+  await page.getByRole("button", { name: "Fit diagram", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add next step", exact: true })
+    .click();
+  await ready(page, 8);
+  await page
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Check budget");
+  await page.getByRole("textbox", { name: "Documentation" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Name", exact: true }),
+  ).toHaveValue("Check budget");
+  await page
+    .getByRole("combobox", { name: "Lane", exact: true })
+    .selectOption({ label: "Finance" });
+  await ready(page, 8);
+  await expect(
+    page.getByRole("combobox", { name: "Lane", exact: true }),
+  ).toHaveValue(
+    await page
+      .getByRole("combobox", { name: "Lane", exact: true })
+      .locator("option")
+      .filter({ hasText: /^Finance$/ })
+      .getAttribute("value"),
+  );
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await ready(page, 8);
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await ready(page, 8);
+  await page
+    .getByRole("textbox", { name: "Diagram name" })
+    .fill("Finance review flow");
+  await page.reload();
+  await ready(page, 8);
+  await expect(page.getByRole("textbox", { name: "Diagram name" })).toHaveValue(
+    "Finance review flow",
+  );
+  await page.getByRole("button", { name: "My diagrams", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Finance review flow");
+  expect(errors).toEqual([]);
+});
+test("exports XML, SVG and PNG; import normalizes layout; invalid import preserves current diagram", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await ready(page);
+  for (const [name, extension] of [
+    ["Validated BPMN", ".bpmn"],
+    ["SVG image", ".svg"],
+    ["PNG image", ".png"],
+  ]) {
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    const downloadEvent = page.waitForEvent("download");
+    await page.getByRole("button", { name: new RegExp(name) }).click();
+    const download = await downloadEvent;
+    expect(download.suggestedFilename().endsWith(extension)).toBe(true);
+    expect(await download.failure()).toBeNull();
+    if (extension === ".bpmn") {
+      const stream = await download.createReadStream();
+      let content = "";
+      for await (const chunk of stream) content += chunk.toString();
+      expect(content).toContain("BPMNDiagram");
+      await page.locator("input[type=file]").setInputFiles({
+        name: "Imported approval.bpmn",
+        mimeType: "application/xml",
+        buffer: Buffer.from(
+          content.replace(/x="\d+"/g, 'x="0"').replace(/y="\d+"/g, 'y="0"'),
+        ),
+      });
+      await ready(page);
+      await expect(
+        page.getByRole("textbox", { name: "Diagram name" }),
+      ).toHaveValue("Imported approval");
+    }
+  }
+  await page.locator("input[type=file]").setInputFiles({
+    name: "bad.bpmn",
+    mimeType: "application/xml",
+    buffer: Buffer.from("<broken/>"),
+  });
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Diagram name" })).toHaveValue(
+    "Imported approval",
+  );
+});
+test("branches and navigable validation, blank diagrams and local library", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await ready(page);
+  await page
+    .locator(
+      '.djs-shape[data-element-id^="ExclusiveGateway_"]:not([data-element-id$="_label"]) .djs-hit',
+    )
+    .click();
+  await page.getByRole("button", { name: "Add branch", exact: true }).click();
+  await ready(page, 8);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Validate", exact: true }).click();
+  await expect(page.getByText("Process checks passed")).toBeVisible();
+  await page.getByRole("button", { name: "New diagram", exact: true }).click();
+  await page.getByRole("button", { name: /Blank process/ }).click();
+  await ready(page, 2);
+  await page.getByRole("button", { name: "My diagrams", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Purchase approval");
+  await expect(page.getByRole("dialog")).toContainText("Untitled process");
+});
+test("desktop concept view and narrow viewport have usable controls and no page overflow", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/");
+  await ready(page);
+  await page.screenshot({ path: testInfo.outputPath("desktop.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Close properties" }).click();
+  await expect(
+    page.getByRole("button", { name: "Export", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("mobile.png") });
+});
+test("validation errors are navigable and block validated export while preserving draft downloads", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await ready(page);
+  await page.getByRole("button", { name: "Start event", exact: true }).click();
+  await ready(page, 8);
+  await page.getByRole("button", { name: "Validate", exact: true }).click();
+  await expect(page.locator(".issue-row").first()).toBeVisible();
+  await page.locator(".issue-row").first().click();
+  await expect(page.locator(".inspector .element-type")).toBeVisible();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: /Validated BPMN/ }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Resolve the validation errors",
+  );
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const event = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Draft BPMN/ }).click();
+  expect((await event).suggestedFilename()).toContain("-draft.bpmn");
+});
