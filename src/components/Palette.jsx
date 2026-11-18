@@ -15,7 +15,7 @@ import {
   CircleDashed,
   Type,
 } from "lucide-react";
-const EndEventIcon = (props) => <Circle {...props} strokeWidth={3} />;
+const EndEventIcon = (props) => <Circle {...props} style={{ strokeWidth: 3 }} />;
 const groups = [
   [
     "FLOW",
