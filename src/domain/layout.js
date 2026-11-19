@@ -78,7 +78,7 @@ function layoutAtDensity(definitions, density) {
       } else sizes.set(node.id, dimensions(node));
     }
     const returns = returnChainEdges(nodes, edges);
-    // Co-rank the terminal task of cross-lane return chains with earlier work. This
+    // A one-task return can align with its target. Longer runs stay grouped. This
     // changes drawing geometry only; BPMN direction and references stay intact.
     const anchors = new Map();
     const lanesForRanking = allLanes(scope).filter(
@@ -94,6 +94,7 @@ function layoutAtDensity(definitions, density) {
       if (
         !returns.has(before.id) ||
         !returns.has(after.id) ||
+        !is(before.sourceRef, "Gateway") ||
         !is(after.targetRef, "FlowNode") ||
         (after.targetRef.outgoing || []).every((e) => returns.has(e.id))
       )
@@ -140,7 +141,15 @@ function layoutAtDensity(definitions, density) {
         g.setEdge(
           rankId(returns.has(e.id) ? e.targetRef.id : e.sourceRef.id),
           rankId(returns.has(e.id) ? e.sourceRef.id : e.targetRef.id),
-          {},
+          {
+            weight:
+              returns.has(e.id) &&
+              is(e.sourceRef, "Task") &&
+              is(e.targetRef, "Task") &&
+              (e.targetRef.outgoing || []).some((f) => returns.has(f.id))
+                ? 16
+                : 1,
+          },
           e.id,
         );
     dagre.layout(g);
@@ -233,6 +242,57 @@ function layoutAtDensity(definitions, density) {
           y: top,
           height: y - top,
         });
+    }
+    // Compact same-row return runs locally rather than forcing them to use
+    // columns stretched by the forward path in another lane. Never move a
+    // task into reserved body/label space or change its lane or responsibility.
+    const shapeByElement = new Map(localShapes.map((s) => [s.element, s]));
+    const returnPairs = edges
+      .filter(
+        (e) =>
+          returns.has(e.id) &&
+          is(e.sourceRef, "Task") &&
+          is(e.targetRef, "Task") &&
+          e.sourceRef.outgoing?.length === 1 &&
+          e.targetRef.incoming?.length === 1 &&
+          e.targetRef.outgoing?.some((f) => returns.has(f.id)),
+      )
+      .map((e) => ({
+        source: shapeByElement.get(e.sourceRef),
+        target: shapeByElement.get(e.targetRef),
+      }))
+      .filter((pair) => pair.source && pair.target)
+      .sort((a, b) => b.source.x - a.source.x);
+    for (const { source, target } of returnPairs) {
+      if (
+        source.y + source.height / 2 !== target.y + target.height / 2 ||
+        target.x >= source.x
+      )
+        continue;
+      const gap =
+        70 +
+        density * 80 +
+        (boundaries.some((b) => b.attachedToRef === target.element) ? 160 : 0);
+      const desired = source.x - target.width - gap;
+      if (desired <= target.x) continue;
+      const candidate = { ...target, x: desired };
+      const blocked = localShapes.some((other) => {
+        if (other === target) return false;
+        if (intersects(candidate, other, 30)) return true;
+        if (!externalLabel(other.element)) return false;
+        const [width, height] = labelDimensions(other.element.name);
+        return intersects(
+          candidate,
+          {
+            x: other.x + other.width / 2 - width / 2,
+            y: other.y + other.height + 10,
+            width,
+            height,
+          },
+          20,
+        );
+      });
+      if (!blocked) target.x = desired;
     }
     const width = snap(
       Math.max(

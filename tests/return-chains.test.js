@@ -87,18 +87,19 @@ function invariant(g) {
         ).toBeGreaterThan(0);
     }
 }
-it("reproduces the submitted multi-task example and gives its return a separate vertical entry", async () => {
+it("reproduces the submitted multi-task example and groups the return run and gives its return a separate top entry", async () => {
   const f = await returnChain(),
     g = layout(f.definitions);
   const source = g.shapes.find((s) => s.element === f.terminal),
     target = g.shapes.find((s) => s.element === f.review);
-  expect(cx(source)).toBe(cx(target));
-  expect(
-    g.connections.find((e) => e.element.sourceRef === f.terminal).points,
-  ).toEqual([
-    { x: cx(source), y: source.y + source.height },
-    { x: cx(target), y: target.y },
-  ]);
+  const revise = g.shapes.find((s) => s.element === f.revise);
+  expect(revise.x - (source.x + source.width)).toBe(70);
+  expect(cy(source)).toBe(cy(revise));
+  const route = g.connections.find(
+    (e) => e.element.sourceRef === f.terminal,
+  ).points;
+  expect(route[0]).toEqual({ x: source.x, y: cy(source) });
+  expect(route.at(-1)).toEqual({ x: cx(target), y: target.y });
   invariant(g);
 });
 it.each(["Requester", "Approver", "Finance"])(
@@ -121,9 +122,12 @@ it("does not depend on XML element order", async () => {
   const f = await returnChain({ returning: 3, reversed: true }),
     g = layout(f.definitions);
   invariant(g);
-  expect(cx(g.shapes.find((s) => s.element === f.terminal))).toBe(
-    cx(g.shapes.find((s) => s.element === f.review)),
+  const terminal = g.shapes.find((s) => s.element === f.terminal);
+  const previous = g.shapes.find(
+    (s) => s.element === f.terminal.incoming[0].sourceRef,
   );
+  expect(previous.x - (terminal.x + terminal.width)).toBe(70);
+  expect(cy(previous)).toBe(cy(terminal));
 });
 
 it("keeps independent return branches from opposing their shared review target", async () => {
@@ -161,4 +165,16 @@ it("respects already routed sequence-flow faces when adding a cross-pool message
   );
   const message = route(sender, review);
   expect(message.at(-1)).not.toEqual(existing.points[0]);
+});
+
+it("closes gaps caused by a wider forward task in another lane", async () => {
+  const f = await returnChain();
+  f.review.$parent.flowElements.find((e) => e.name === "Forward 1").name =
+    "LongPurchasingAuthorizationReferenceForFinance";
+  const g = layout(f.definitions);
+  const terminal = g.shapes.find((s) => s.element === f.terminal),
+    revise = g.shapes.find((s) => s.element === f.revise);
+  expect(revise.x - (terminal.x + terminal.width)).toBe(70);
+  expect(cy(revise)).toBe(cy(terminal));
+  invariant(g);
 });

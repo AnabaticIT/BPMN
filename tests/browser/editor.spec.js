@@ -252,10 +252,11 @@ test("long revision chains keep their return separate from the forward arrow aft
     expect(
       result.points.some(
         (points) =>
-          points.length === 2 &&
-          points[1].x === result.top.x &&
-          points[1].y === result.top.y &&
-          points[0].x === result.top.x,
+          points.length >= 3 &&
+          points.at(-1).x === result.top.x &&
+          points.at(-1).y === result.top.y &&
+          points[0].x > result.top.x &&
+          points[0].y < result.top.y,
       ),
     ).toBe(true);
   };
@@ -268,11 +269,9 @@ test("long revision chains keep their return separate from the forward arrow aft
   const handle = await page
     .getByRole("button", { name: "Insert a task here" })
     .boundingBox();
+  expect(Math.abs(handle.x + handle.width / 2 - taskBox.x)).toBeLessThan(3);
   expect(
-    Math.abs(handle.x + handle.width / 2 - (taskBox.x + taskBox.width / 2)),
-  ).toBeLessThan(3);
-  expect(
-    Math.abs(handle.y + handle.height / 2 - (taskBox.y + taskBox.height)),
+    Math.abs(handle.y + handle.height / 2 - (taskBox.y + taskBox.height / 2)),
   ).toBeLessThan(3);
   await page.screenshot({ path: testInfo.outputPath("long-return-chain.png") });
   await page

@@ -63,8 +63,14 @@ BPMN 2.0 section 7.5 permits incoming and outgoing flows on any side of a flow o
 
 Routing now allocates incoming and outgoing face roles from all incident edges before drawing a scope. Forward-flow preferences carry more weight than return preferences, and an object's incoming and outgoing arrows cannot claim the same midpoint. Short endpoint corridors are reserved ahead of time so an unrelated earlier-routed wire cannot occupy a later arrow's approach. A* prohibits travel over an existing segment in the opposing direction and tries alternative centered faces when an approach is obstructed. Cross-pool message routing honors already routed sequence-flow faces and segments.
 
-Return placement aligns the final task of a linear return chain with its earlier-work target across lanes, rather than requiring a single task immediately after a gateway. Other tasks in the chain retain their ranks and are packed without overlap. Same-lane chains remain distinct objects. Graph traversal begins at start/source nodes so imported XML element order does not determine which route is recognized as returning. Semantic source/target references remain unchanged.
+One-task returns may align vertically with earlier work. Longer runs are grouped as described below; all tasks retain their responsibility assignments and remain packed without overlap. Same-lane chains remain distinct objects. Graph traversal begins at start/source nodes so imported XML element order does not determine which route is recognized as returning. Semantic source/target references remain unchanged.
 
 Regression coverage includes the reported two-forward-task/one-extra-return-task edit sequence, longer chains across all three lanes, reversed XML order, independent return branches, endpoint centers, orthogonality, body clearance, opposing-segment overlap, and editing/reloading through the browser. These checks cover those patterns; they do not assert an aesthetic optimum for every arbitrary graph.
 
-The blue insertion handle follows the selected step’s actual outgoing sequence-flow waypoint instead of always occupying its right-hand face. The browser regression checks its bottom-center position on a vertical return.
+The blue insertion handle follows the selected step’s actual outgoing sequence-flow waypoint instead of always occupying its right-hand face. The browser regression checks its left-center position on a grouped backward run.
+
+### Grouped backward runs
+
+For multi-task return chains, keep consecutive tasks together in their lane instead of aligning the final task to an earlier task in a different lane. Ranking favors short internal return edges, and a local packing pass closes extra column gaps with the normal 70-unit task spacing when the same row has clear body/label space. Responsibility assignments and collision checks are preserved. One-task loops can still align vertically with their target.
+
+The final task of a grouped backward run leaves from its left midpoint and can enter the earlier work from its top midpoint; this keeps the existing forward-facing outlet separate. The insertion handle follows that left outlet. Tests assert adjacency, centered endpoints, clean return routing, and unchanged overlap safeguards across the chain/lane matrix and browser edit/reload flow.
