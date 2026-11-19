@@ -11,6 +11,7 @@ import {
 import { dimensions, labelDimensions, profile } from "./rules";
 import { intersects, makeRouter } from "./router";
 import { returnChainEdges } from "./ranking";
+import { compactTracks } from "./compaction";
 
 const snap = (n) => Math.ceil(n / 20) * 20;
 const externalLabel = (e) =>
@@ -78,8 +79,18 @@ function layoutAtDensity(definitions, density) {
       } else sizes.set(node.id, dimensions(node));
     }
     const returns = returnChainEdges(nodes, edges);
-    // A one-task return can align with its target. Longer runs stay grouped. This
-    // changes drawing geometry only; BPMN direction and references stay intact.
+    const returnOnly = new Set(
+      nodes.filter((node) => {
+        const incident = edges.filter(
+          (e) =>
+            is(e, "SequenceFlow") &&
+            (e.sourceRef === node || e.targetRef === node),
+        );
+        return incident.length && incident.every((e) => returns.has(e.id));
+      }),
+    );
+    // Co-rank simple one-task returns initially. The compactor also aligns
+    // longer runs without adding their length to the forward path's columns.
     const anchors = new Map();
     const lanesForRanking = allLanes(scope).filter(
       (l) => !l.childLaneSet?.lanes?.length,
@@ -169,7 +180,8 @@ function layoutAtDensity(definitions, density) {
     if (leaves.length && unassigned.length) rows.push(null);
     const localShapes = [],
       localConnections = [],
-      localLabels = [];
+      localLabels = [],
+      packedTracks = [];
     const laneDepth = (lane) => {
       let depth = 0,
         parent = lane.$parent?.$parent;
@@ -193,10 +205,37 @@ function layoutAtDensity(definitions, density) {
       const members = nodes.filter((n) =>
         lane ? inLane(n, lane) : unassigned.includes(n),
       );
+      const interval = (node) => {
+        const width = sizes.get(node.id)[0],
+          center = Math.round((leftPadding + rankNode(node).x) / 10) * 10;
+        return [center - width / 2, center + width / 2];
+      };
+      const corridors = edges
+        .filter(
+          (e) =>
+            is(e, "SequenceFlow") &&
+            (!returns.has(e.id) ||
+              (returnOnly.has(e.sourceRef) && returnOnly.has(e.targetRef))) &&
+            members.includes(e.sourceRef) &&
+            members.includes(e.targetRef),
+        )
+        .map((e) => ({
+          ends: [e.sourceRef, e.targetRef],
+          left: Math.min(interval(e.sourceRef)[0], interval(e.targetRef)[0]),
+          right: Math.max(interval(e.sourceRef)[1], interval(e.targetRef)[1]),
+        }));
+      const blocksCorridor = (node, other) =>
+        corridors.some((c) => {
+          if (!c.ends.includes(node) || c.ends.includes(other)) return false;
+          const [left, right] = interval(other);
+          return left < c.right && right > c.left;
+        });
       const tracks = [];
       for (const node of members.toSorted(
         (a, b) =>
-          rankNode(a).y - rankNode(b).y || rankNode(a).x - rankNode(b).x,
+          Number(returnOnly.has(a)) - Number(returnOnly.has(b)) ||
+          rankNode(a).y - rankNode(b).y ||
+          rankNode(a).x - rankNode(b).x,
       )) {
         const [width, height, nested] = sizes.get(node.id);
         const x =
@@ -204,31 +243,41 @@ function layoutAtDensity(definitions, density) {
         let track = tracks.findIndex(
           (t) =>
             !t.nodes.some(
-              (n) => x < n.x + n.width + 60 && x + width + 60 > n.x,
+              (n) =>
+                (x < n.x + n.width + 60 && x + width + 60 > n.x) ||
+                blocksCorridor(node, n.element) ||
+                blocksCorridor(n.element, node),
             ),
         );
         if (track === -1) {
           track = tracks.length;
-          tracks.push({ height: 0, nodes: [] });
+          tracks.push({ nodes: [] });
         }
         const r = { element: node, x, y: 0, width, height, nested };
         tracks[track].nodes.push(r);
-        tracks[track].height = Math.max(
-          tracks[track].height,
-          height +
-            (externalLabel(node) ? labelDimensions(node.name)[1] + 10 : 0) +
-            boundaries.filter((b) => b.attachedToRef === node).length * 60,
-        );
       }
       const top = y;
-      if (!tracks.length) y += 200;
+      if (!tracks.length) y += 140;
       for (const track of tracks) {
-        const h =
-          Math.max(200, snap(track.height + 80 + edgeLabelSpace)) +
-          density * 80;
+        packedTracks.push(track.nodes);
         const nodeHeight = Math.max(...track.nodes.map((r) => r.height));
+        const contentHeight = Math.max(
+          ...track.nodes.map(
+            (r) =>
+              (nodeHeight + r.height) / 2 +
+              (externalLabel(r.element)
+                ? labelDimensions(r.element.name)[1] + 10
+                : 0) +
+              boundaries.filter((b) => b.attachedToRef === r.element).length *
+                60,
+          ),
+        );
+        const padding = 40 + Math.max(0, edgeLabelSpace - 20);
+        const h =
+          Math.max(160, snap(contentHeight + padding + 30)) + density * 80;
         for (const r of track.nodes) {
-          r.y = Math.round((y + 50 + (nodeHeight - r.height) / 2) / 10) * 10;
+          r.y =
+            Math.round((y + padding + (nodeHeight - r.height) / 2) / 10) * 10;
           localShapes.push(r);
         }
         y += h;
@@ -243,67 +292,30 @@ function layoutAtDensity(definitions, density) {
           height: y - top,
         });
     }
-    // Compact same-row return runs locally rather than forcing them to use
-    // columns stretched by the forward path in another lane. Never move a
-    // task into reserved body/label space or change its lane or responsibility.
-    const shapeByElement = new Map(localShapes.map((s) => [s.element, s]));
-    const returnPairs = edges
-      .filter(
-        (e) =>
-          returns.has(e.id) &&
-          is(e.sourceRef, "Task") &&
-          is(e.targetRef, "Task") &&
-          e.sourceRef.outgoing?.length === 1 &&
-          e.targetRef.incoming?.length === 1 &&
-          e.targetRef.outgoing?.some((f) => returns.has(f.id)),
-      )
-      .map((e) => ({
-        source: shapeByElement.get(e.sourceRef),
-        target: shapeByElement.get(e.targetRef),
-      }))
-      .filter((pair) => pair.source && pair.target)
-      .sort((a, b) => b.source.x - a.source.x);
-    for (const { source, target } of returnPairs) {
-      if (
-        source.y + source.height / 2 !== target.y + target.height / 2 ||
-        target.x >= source.x
-      )
-        continue;
-      const gap =
-        70 +
-        density * 80 +
-        (boundaries.some((b) => b.attachedToRef === target.element) ? 160 : 0);
-      const desired = source.x - target.width - gap;
-      if (desired <= target.x) continue;
-      const candidate = { ...target, x: desired };
-      const blocked = localShapes.some((other) => {
-        if (other === target) return false;
-        if (intersects(candidate, other, 30)) return true;
-        if (!externalLabel(other.element)) return false;
-        const [width, height] = labelDimensions(other.element.name);
-        return intersects(
-          candidate,
-          {
-            x: other.x + other.width / 2 - width / 2,
-            y: other.y + other.height + 10,
-            width,
-            height,
-          },
-          20,
-        );
-      });
-      if (!blocked) target.x = desired;
-    }
+    const extent = (s) => {
+      const labelWidth = externalLabel(s.element)
+        ? labelDimensions(s.element.name)[0]
+        : 0;
+      const half = Math.max(s.width, labelWidth) / 2;
+      return {
+        left: half,
+        right:
+          half +
+          (boundaries.some((b) => b.attachedToRef === s.element) ? 160 : 0),
+      };
+    };
+    compactTracks({
+      tracks: packedTracks,
+      edges,
+      returns,
+      left: leftPadding,
+      gap: 70 + density * 80,
+      extent,
+    });
     const width = snap(
       Math.max(
         660,
-        ...localShapes.map(
-          (r) =>
-            r.x +
-            r.width +
-            100 +
-            (boundaries.some((b) => b.attachedToRef === r.element) ? 160 : 0),
-        ),
+        ...localShapes.map((r) => r.x + r.width / 2 + extent(r).right + 100),
       ),
     );
     const height = snap(y + (leaves.length ? 0 : 50));
@@ -388,9 +400,9 @@ function layoutAtDensity(definitions, density) {
       [...localShapes, ...localLabels],
       {
         x: asPool ? 75 : 20,
-        y: 20,
+        y: 10,
         width: width - (asPool ? 100 : 40),
-        height: height - 40,
+        height: height - 20,
       },
       plannedEdges,
     );

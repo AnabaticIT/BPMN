@@ -1,11 +1,27 @@
-import { makeRouter } from "../src/domain/router";
+import { intersects, makeRouter } from "../src/domain/router";
 import { expect, it } from "vitest";
 import { layout } from "../src/domain/layout";
-import { create, addFlow, assignLane, allLanes } from "../src/domain/model";
+import {
+  create,
+  addFlow,
+  assignLane,
+  allLanes,
+  serialize,
+  parseXML,
+} from "../src/domain/model";
 import { returnChain } from "./fixtures/return-chain";
 const cx = (s) => s.x + s.width / 2,
   cy = (s) => s.y + s.height / 2;
 function invariant(g) {
+  const objects = g.shapes.filter((s) =>
+    s.element.$instanceOf?.("bpmn:FlowNode"),
+  );
+  for (let i = 0; i < objects.length; i++)
+    for (let j = i + 1; j < objects.length; j++)
+      expect(
+        intersects(objects[i], objects[j]),
+        "objects overlap after compaction",
+      ).toBe(false);
   const incoming = new Map(),
     outgoing = new Map(),
     segments = [];
@@ -87,7 +103,7 @@ function invariant(g) {
         ).toBeGreaterThan(0);
     }
 }
-it("reproduces the submitted multi-task example and groups the return run and gives its return a separate top entry", async () => {
+it("groups the return run and aligns its final task over the review for a straight vertical return", async () => {
   const f = await returnChain(),
     g = layout(f.definitions);
   const source = g.shapes.find((s) => s.element === f.terminal),
@@ -98,8 +114,10 @@ it("reproduces the submitted multi-task example and groups the return run and gi
   const route = g.connections.find(
     (e) => e.element.sourceRef === f.terminal,
   ).points;
-  expect(route[0]).toEqual({ x: source.x, y: cy(source) });
-  expect(route.at(-1)).toEqual({ x: cx(target), y: target.y });
+  expect(route).toEqual([
+    { x: cx(source), y: source.y + source.height },
+    { x: cx(target), y: target.y },
+  ]);
   invariant(g);
 });
 it.each(["Requester", "Approver", "Finance"])(
@@ -118,6 +136,87 @@ it.each(["Requester", "Approver", "Finance"])(
   },
   30000,
 );
+
+it.each(["Requester", "Approver", "Finance"])(
+  "reserves real dimensions when compacting mixed-width and taller tasks in %s",
+  async (returnLane) => {
+    const f = await returnChain({
+      forward: 3,
+      returning: 3,
+      returnGateways: 2,
+      returnLane,
+      reversed: true,
+    });
+    const tasks = f.review.$parent.flowElements.filter((e) =>
+      e.$instanceOf?.("bpmn:Task"),
+    );
+    tasks.forEach((e, i) => {
+      if (i % 2)
+        e.name =
+          "PurchasingAuthorizationReference " +
+          "check the extended request details ".repeat(5);
+    });
+    const g = layout(f.definitions);
+    expect(g.shapes.some((s) => s.width === 280 && s.height > 80)).toBe(true);
+    invariant(g);
+  },
+);
+
+it("keeps compaction stable through XML reimport without changing flow or lane semantics", async () => {
+  const f = await returnChain({
+    forward: 3,
+    returning: 3,
+    returnGateways: 2,
+    reversed: true,
+  });
+  const semantic = (d) => {
+    const p = d.rootElements.find((e) => e.$type === "bpmn:Process");
+    return {
+      flows: p.flowElements
+        .filter((e) => e.$type === "bpmn:SequenceFlow")
+        .map((e) => ({
+          id: e.id,
+          source: e.sourceRef.id,
+          target: e.targetRef.id,
+          name: e.name,
+          condition: e.conditionExpression?.body,
+        })),
+      defaults: p.flowElements
+        .filter((e) => e.default)
+        .map((e) => [e.id, e.default.id]),
+      lanes: allLanes(p).map((l) => [l.id, l.flowNodeRef.map((n) => n.id)]),
+    };
+  };
+  const before = semantic(f.definitions),
+    first = layout(f.definitions);
+  expect(semantic(f.definitions)).toEqual(before);
+  const imported = await parseXML(await serialize(f.definitions)),
+    second = layout(imported);
+  expect(semantic(imported)).toEqual(before);
+  const geometry = (g) => ({
+    shapes: g.shapes.map((s) => [s.element.id, s.x, s.y, s.width, s.height]),
+    routes: g.connections.map((c) => [c.element.id, c.points]),
+  });
+  expect(geometry(second)).toEqual(geometry(first));
+});
+
+it("keeps wide external labels within their pool after compacting", async () => {
+  const f = await returnChain({ returnGateways: 1 });
+  f.review.$parent.flowElements.find((e) => e.$type === "bpmn:EndEvent").name =
+    "PurchaseOrderCompletionConfirmationReference";
+  const g = layout(f.definitions),
+    pool = g.shapes.find((s) => s.element.$type === "bpmn:Participant");
+  for (const shape of g.shapes.filter((s) => s.label)) {
+    expect(shape.label.x).toBeGreaterThanOrEqual(pool.x + 30);
+    expect(shape.label.x + shape.label.width).toBeLessThanOrEqual(
+      pool.x + pool.width - 20,
+    );
+    expect(shape.label.y + shape.label.height).toBeLessThanOrEqual(
+      pool.y + pool.height,
+    );
+  }
+  invariant(g);
+});
 it("does not depend on XML element order", async () => {
   const f = await returnChain({ returning: 3, reversed: true }),
     g = layout(f.definitions);
@@ -178,3 +277,72 @@ it("closes gaps caused by a wider forward task in another lane", async () => {
   expect(cy(revise)).toBe(cy(terminal));
   invariant(g);
 });
+
+it("compacts the reported return-gateway example without stretching the forward row", async () => {
+  const f = await returnChain({ returnGateways: 1 }),
+    g = layout(f.definitions);
+  const shape = (node) => g.shapes.find((s) => s.element === node);
+  const terminal = shape(f.terminal),
+    review = shape(f.review),
+    revise = shape(f.revise);
+  expect(cx(terminal)).toBe(cx(review));
+  expect(revise.x - terminal.x - terminal.width).toBe(70);
+  for (const edge of g.connections.filter(
+    (e) =>
+      e.element.sourceRef.name === "Review request" ||
+      e.element.sourceRef.name?.startsWith("Forward"),
+  )) {
+    const a = shape(edge.element.sourceRef),
+      b = shape(edge.element.targetRef);
+    expect(edge.points).toHaveLength(2);
+    // Gateway labels need their own small clearance; task pairs use 70 units.
+    expect(b.x - a.x - a.width).toBe(
+      b.element.$type.endsWith("Gateway") ? 100 : 70,
+    );
+  }
+  expect(
+    g.connections.find((e) => e.element.sourceRef === f.terminal).points,
+  ).toEqual([
+    { x: cx(terminal), y: terminal.y + terminal.height },
+    { x: cx(review), y: review.y },
+  ]);
+  const lanes = g.shapes.filter((s) => s.element.$type === "bpmn:Lane");
+  expect(lanes.every((l) => l.height <= 200)).toBe(true);
+  invariant(g);
+});
+
+it.each(["Requester", "Approver", "Finance"])(
+  "compacts forward and backward chains with intervening gateways in %s",
+  async (returnLane) => {
+    for (let forward = 0; forward <= 4; forward++)
+      for (let returning = 0; returning <= 4; returning++)
+        for (let returnGateways = 0; returnGateways <= 2; returnGateways++) {
+          const f = await returnChain({
+            forward,
+            returning,
+            returnGateways,
+            returnLane,
+            reversed: (returning + returnGateways) % 2 === 0,
+          });
+          const g = layout(f.definitions);
+          invariant(g);
+          for (const edge of g.connections.filter(
+            (e) =>
+              e.element.sourceRef.name === "Review request" ||
+              e.element.sourceRef.name?.startsWith("Forward"),
+          )) {
+            const source = g.shapes.find(
+                (s) => s.element === edge.element.sourceRef,
+              ),
+              target = g.shapes.find(
+                (s) => s.element === edge.element.targetRef,
+              );
+            expect(edge.points).toHaveLength(2);
+            expect(target.x - source.x - source.width).toBe(
+              target.element.$type.endsWith("Gateway") ? 100 : 70,
+            );
+          }
+        }
+  },
+  30000,
+);

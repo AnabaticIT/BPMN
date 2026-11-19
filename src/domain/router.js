@@ -92,6 +92,10 @@ export function makeRouter(
   function preferred(source, target) {
     const boundary = source.element?.$type === "bpmn:BoundaryEvent";
     const backward = target.x + target.width / 2 < source.x + source.width / 2;
+    const returning = plannedEdges.some(
+      (e) => e.source === source && e.target === target && e.returning,
+    );
+    const targetOut = plannedEdges.filter((e) => e.source === target);
     let sourceSide = boundary ? 1 : backward ? 2 : 0;
     let targetSide = backward ? 0 : 2;
     if (
@@ -117,6 +121,19 @@ export function makeRouter(
         sourceSide = side;
         targetSide = other;
       }
+    }
+    // Compaction can put a short forward path's split slightly left of the
+    // return run. Its branch still approaches the run from the right; using
+    // raw x coordinates here would take the returning task's left outlet.
+    if (
+      !boundary &&
+      returning &&
+      targetOut.length &&
+      targetOut.every((e) => e.returning) &&
+      source.y + source.height / 2 !== target.y + target.height / 2
+    ) {
+      sourceSide = source.y < target.y ? 1 : 3;
+      targetSide = 0;
     }
     // A returning branch leaves the top of its gateway, away from the
     // forward incoming line on the left. Task return entries stay at the
@@ -166,9 +183,7 @@ export function makeRouter(
         cells.every(
           (key, i) =>
             !blocked.has(key) &&
-            ![...(stubOwners.get(key) || [])].some(
-              (owner) => owner !== source && owner !== target,
-            ) &&
+            !reservedStub(key, source, target, sourceSide, targetSide) &&
             !travel.has(
               `${start.x + dx * i},${start.y + dy * i},${(sourceSide + 2) % 4}`,
             ) &&
@@ -212,9 +227,7 @@ export function makeRouter(
           x > maxX ||
           y > maxY ||
           blocked.has(pk) ||
-          [...(stubOwners.get(pk) || [])].some(
-            (owner) => owner !== source && owner !== target,
-          ) ||
+          reservedStub(pk, source, target, sourceSide, targetSide) ||
           travel.has(`${x},${y},${(dir + 2) % 4}`)
         )
           continue;
@@ -331,10 +344,19 @@ export function makeRouter(
         [dx, dy] = vectors[side];
       for (const n of [2, 3]) {
         const key = pointKey(snap(p.x) + dx * n, snap(p.y) + dy * n);
-        if (!stubOwners.has(key)) stubOwners.set(key, new Set());
-        stubOwners.get(key).add(node);
+        if (!stubOwners.has(key)) stubOwners.set(key, []);
+        stubOwners.get(key).push({ node, side });
       }
     }
+  function reservedStub(key, source, target, sourceSide, targetSide) {
+    return (stubOwners.get(key) || []).some(({ node, side }) =>
+      node === source
+        ? side !== sourceSide
+        : node === target
+          ? side !== targetSide
+          : true,
+    );
+  }
   function stubConflict(node, side, outgoing) {
     const p = port(node, side),
       [dx, dy] = vectors[side];

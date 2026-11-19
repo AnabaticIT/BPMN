@@ -29,48 +29,42 @@ The versioned storage key is `bpmn-studio:v1`. Each library item stores its id, 
 
 ## Modules
 
-| Module                           | Responsibility                                                                |
-| -------------------------------- | ----------------------------------------------------------------------------- |
-| `App.jsx`                        | Compose editor chrome and dialogs; connect user actions to the workspace.     |
-| `components/DiagramCanvas.jsx`   | Native BPMN rendering, selection, insertion overlay, zoom/pan and SVG export. |
-| `components/Inspector.jsx`       | Element properties and legal target selection.                                |
-| `components/Palette.jsx`         | Semantic element creation, never coordinate placement.                        |
-| `components/ValidationPanel.jsx` | Error/warning distinction and navigation to affected elements.                |
-| `domain/model.js`                | XML model helpers and reference management.                                   |
-| `domain/rules.js`                | Shared profiles, dimensions and connection guards.                            |
-| `domain/mutations.js`            | Atomic semantic actions.                                                      |
-| `domain/layout.js`, `router.js`  | Process-aware packing, routing and BPMN DI.                                   |
-| `domain/validation.js`           | Document validation plus compiled bpmnlint rules.                             |
-| `scripts/generate-lint.mjs`      | Generate a browser-safe bundled linter from pinned dependencies.              |
+| Module                                           | Responsibility                                                                |
+| ------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `App.jsx`                                        | Compose editor chrome and dialogs; connect user actions to the workspace.     |
+| `components/DiagramCanvas.jsx`                   | Native BPMN rendering, selection, insertion overlay, zoom/pan and SVG export. |
+| `components/Inspector.jsx`                       | Element properties and legal target selection.                                |
+| `components/Palette.jsx`                         | Semantic element creation, never coordinate placement.                        |
+| `components/ValidationPanel.jsx`                 | Error/warning distinction and navigation to affected elements.                |
+| `domain/model.js`                                | XML model helpers and reference management.                                   |
+| `domain/rules.js`                                | Shared profiles, dimensions and connection guards.                            |
+| `domain/mutations.js`                            | Atomic semantic actions.                                                      |
+| `domain/layout.js`, `compaction.js`, `router.js` | Process-aware packing, routing and BPMN DI.                                   |
+| `domain/validation.js`                           | Document validation plus compiled bpmnlint rules.                             |
+| `scripts/generate-lint.mjs`                      | Generate a browser-safe bundled linter from pinned dependencies.              |
 
 ## Extending the profile
 
 Add the element's profile, contextual creation/connection rules, mutation/reference handling, inspector controls, geometry rules and validation together. Add a BPMN round-trip test and an adversarial layout fixture before exposing it in the palette. Do not introduce coordinate-editing controls as a workaround for unsupported layouts.
 
-## Connector alignment and return paths
+## Connector alignment and compaction
 
-Shape centers are aligned on the 10-unit grid independently of their dimensions. Clear horizontal and vertical connections stay straight. Routing selects entry/exit sides from the actual direction of travel and preserves the arrow approach direction.
+Dagre determines graph order and initial non-overlapping tracks. A separate constraint solver then packs each track from left to right using actual body, external-label and boundary-event extents. Same-track neighbors and forward cross-track dependencies impose minimum spacing. This removes empty columns that a longer path in another lane previously imposed on a short serial path. Ordinary task pairs keep the normal 70-unit gap; labels and attached events retain their required clearance.
 
-Simple return chains are inverted only in the temporary ranking graph, positioning their steps between a split and the earlier step they return to. Their BPMN source/target references, lane assignments, conditions and execution order are untouched. Return steps can therefore receive arrows on their right and send them from their left. Branches with ambiguous joins retain general graph ranking and obstacle routing. Regression tests cover mixed-size alignment, straight vertical routes, backward ports and reference preservation.
+Forward work is packed before return-only work. Tracks protect the corridors of their internal sequence flows so an unrelated return task cannot be placed between two forward tasks and force a detour. Return entries/exits between different tracks are not treated as same-track corridors.
 
-### Centered connections and compact return paths
+Simple return chains are inverted only in the temporary ranking graph. Their BPMN direction, conditions, default branches, references and lane assignments stay intact. Consecutive return steps stay grouped. The last return step can share a center column with the earlier step it revisits, including when multiple tasks or gateways precede it. The solver accepts that alignment only when the ordering constraints remain feasible. Clear aligned returns use centered bottom/top ports; other returns use centered orthogonal bends. An incoming branch approaches a return run from the right even when compaction puts its split slightly to the left of the run.
 
-Connections attach at side midpoints. Aligned forward steps use a single straight segment when unobstructed. Simple gateway → revision task → earlier task loops can share a layout rank across different lanes: the revision task is placed above/below its target, the branch enters the revision task from the appropriate horizontal side, and the return uses centered bottom/top ports when clear. Same-lane chains keep separate ranks, and lane packing and obstacle checks remain active. No BPMN sequence-flow direction is reversed by this geometry policy.
+Track heights derive from the tallest body, aligned smaller bodies, external labels, boundary-event labels and routing gutters. The layout trims unused vertical padding while retaining room for arrow approaches and labels. No coordinate-placement controls are exposed.
 
-BPMN 2.0 section 7.5 permits incoming and outgoing flows on any side of a flow object; centered ports and compact returns are readability policies, not extra BPMN semantic restrictions. See the [OMG specification](https://www.omg.org/spec/BPMN/2.0/PDF/).
+## Routing and endpoint reservations
 
-### Joint endpoint allocation for longer loops
+Shape centers and routing waypoints use a 10-unit grid. Connections attach at side midpoints, and unobstructed aligned steps use a single straight segment. Routing allocates incoming and outgoing face roles jointly before drawing a scope. Forward preferences carry more weight than return preferences, and incoming/outgoing arrows cannot claim the same midpoint.
 
-Routing now allocates incoming and outgoing face roles from all incident edges before drawing a scope. Forward-flow preferences carry more weight than return preferences, and an object's incoming and outgoing arrows cannot claim the same midpoint. Short endpoint corridors are reserved ahead of time so an unrelated earlier-routed wire cannot occupy a later arrow's approach. A* prohibits travel over an existing segment in the opposing direction and tries alternative centered faces when an approach is obstructed. Cross-pool message routing honors already routed sequence-flow faces and segments.
+Short endpoint corridors are reserved before routing. A connection may use only its selected source and target corridors, so an incoming route cannot occupy a different face needed by that object's later outgoing route. A* avoids bodies and external labels, prohibits opposing segment overlap and tries alternative centered faces when an approach is obstructed. Cross-pool messages respect existing sequence-flow faces and routes. Failed routing retries with additional space; it never installs an unsafe fallback.
 
-One-task returns may align vertically with earlier work. Longer runs are grouped as described below; all tasks retain their responsibility assignments and remain packed without overlap. Same-lane chains remain distinct objects. Graph traversal begins at start/source nodes so imported XML element order does not determine which route is recognized as returning. Semantic source/target references remain unchanged.
+BPMN 2.0 section 7.5 permits incoming and outgoing flows on any side of a flow object. Centered ports, grouping and compaction are editor readability policies. See the [OMG specification](https://www.omg.org/spec/BPMN/2.0/PDF/).
 
-Regression coverage includes the reported two-forward-task/one-extra-return-task edit sequence, longer chains across all three lanes, reversed XML order, independent return branches, endpoint centers, orthogonality, body clearance, opposing-segment overlap, and editing/reloading through the browser. These checks cover those patterns; they do not assert an aesthetic optimum for every arbitrary graph.
+The insertion handle follows the selected step's actual outgoing waypoint, including left, top and bottom outlets, and scales with the diagram.
 
-The blue insertion handle follows the selected step’s actual outgoing sequence-flow waypoint instead of always occupying its right-hand face. The browser regression checks its left-center position on a grouped backward run.
-
-### Grouped backward runs
-
-For multi-task return chains, keep consecutive tasks together in their lane instead of aligning the final task to an earlier task in a different lane. Ranking favors short internal return edges, and a local packing pass closes extra column gaps with the normal 70-unit task spacing when the same row has clear body/label space. Responsibility assignments and collision checks are preserved. One-task loops can still align vertically with their target.
-
-The final task of a grouped backward run leaves from its left midpoint and can enter the earlier work from its top midpoint; this keeps the existing forward-facing outlet separate. The insertion handle follows that left outlet. Tests assert adjacency, centered endpoints, clean return routing, and unchanged overlap safeguards across the chain/lane matrix and browser edit/reload flow.
+Regression coverage includes the reported return-gateway layout and a 225-case combination matrix of forward lengths, return lengths, intervening gateways and all three example lanes, with reversed XML ordering. Additional cases cover mixed dimensions, independent return branches, messages, semantic preservation and repeatable XML reimport. Checks enforce body clearance, midpoint ports, orthogonality, distinct incoming/outgoing faces, opposing-segment avoidance and compact straight forward chains. Browser checks exercise import, editing, persistence, zoom and desktop/mobile rendering. These checks cover those graph families; they do not establish a globally optimal layout for every arbitrary BPMN graph.
