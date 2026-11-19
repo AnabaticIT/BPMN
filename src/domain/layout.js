@@ -11,34 +11,41 @@ import {
 import { dimensions, labelDimensions, profile } from "./rules";
 import { intersects, makeRouter } from "./router";
 import { returnChainEdges } from "./ranking";
+import { compactTracks } from "./compaction";
+import { primaryPath } from "./spine";
+import { packTracks } from "./packing";
 
 const snap = (n) => Math.ceil(n / 20) * 20;
 const externalLabel = (e) =>
   ["event", "data", "gateway"].includes(profile(e)?.shape) && e.name;
 export function layout(definitions) {
-  let failure;
-  for (let density = 0; density < 4; density++) {
-    try {
-      return layoutAtDensity(definitions, density);
-    } catch (error) {
-      if (error.code !== "LAYOUT_SPACE") throw error;
-      failure = error;
-    }
-  }
-  throw new Error(
-    `Automatic layout could not safely route this process after expanding its spacing. The edit has not been applied. ${failure.message}`,
-  );
-}
-function layoutAtDensity(definitions, density) {
   const shapes = [],
     connections = [],
     labels = [];
+  const scopeCache = new Map();
   const oldShapes = new Map(
     (definitions.diagrams?.[0]?.plane?.planeElement || [])
       .filter((e) => isDIShape(e))
       .map((e) => [e.bpmnElement?.id, e]),
   );
   function scopeLayout(scope, originX, originY, asPool = false) {
+    if (scopeCache.has(scope)) return scopeCache.get(scope);
+    let failure;
+    for (let density = 0; density < 4; density++) {
+      try {
+        const result = scopeAtDensity(scope, originX, originY, asPool, density);
+        scopeCache.set(scope, result);
+        return result;
+      } catch (error) {
+        if (error.code !== "LAYOUT_SPACE") throw error;
+        failure = error;
+      }
+    }
+    throw new Error(
+      `Automatic layout could not safely route ${scope.name || "this process"} after expanding its spacing. The edit has not been applied. ${failure.message}`,
+    );
+  }
+  function scopeAtDensity(scope, originX, originY, asPool, density) {
     const nodes = [
       ...(scope.flowElements || []).filter(
         (e) => !is(e, "SequenceFlow") && !is(e, "DataObject"),
@@ -78,8 +85,18 @@ function layoutAtDensity(definitions, density) {
       } else sizes.set(node.id, dimensions(node));
     }
     const returns = returnChainEdges(nodes, edges);
-    // A one-task return can align with its target. Longer runs stay grouped. This
-    // changes drawing geometry only; BPMN direction and references stay intact.
+    const returnOnly = new Set(
+      nodes.filter((node) => {
+        const incident = edges.filter(
+          (e) =>
+            is(e, "SequenceFlow") &&
+            (e.sourceRef === node || e.targetRef === node),
+        );
+        return incident.length && incident.every((e) => returns.has(e.id));
+      }),
+    );
+    // Co-rank simple one-task returns initially. The compactor also aligns
+    // longer runs without adding their length to the forward path's columns.
     const anchors = new Map();
     const lanesForRanking = allLanes(scope).filter(
       (l) => !l.childLaneSet?.lanes?.length,
@@ -153,6 +170,12 @@ function layoutAtDensity(definitions, density) {
           e.id,
         );
     dagre.layout(g);
+    const primary = primaryPath(
+      nodes,
+      edges,
+      returns,
+      (node) => rankNode(node).x,
+    );
     const lanes = allLanes(scope),
       leaves = lanes.filter((l) => !l.childLaneSet?.lanes?.length);
     const rows = leaves.length ? [...leaves] : [null];
@@ -169,7 +192,8 @@ function layoutAtDensity(definitions, density) {
     if (leaves.length && unassigned.length) rows.push(null);
     const localShapes = [],
       localConnections = [],
-      localLabels = [];
+      localLabels = [],
+      packedTracks = [];
     const laneDepth = (lane) => {
       let depth = 0,
         parent = lane.$parent?.$parent;
@@ -187,48 +211,70 @@ function layoutAtDensity(definitions, density) {
         .filter((e) => e.name)
         .map((e) => labelDimensions(e.name, true)[1]),
     );
-    let y = leaves.length ? 0 : 40;
+    const hasBacktrack = edges.some(
+      (e) =>
+        e.sourceRef &&
+        e.targetRef &&
+        g.hasNode(rankId(e.sourceRef.id)) &&
+        g.hasNode(rankId(e.targetRef.id)) &&
+        rankNode(e.sourceRef).x > rankNode(e.targetRef).x,
+    );
+    const contentTop = is(scope, "SubProcess") ? 40 : 0;
+    let y = contentTop + (leaves.length ? 0 : 40);
     const laneBounds = new Map();
     for (const lane of rows) {
       const members = nodes.filter((n) =>
         lane ? inLane(n, lane) : unassigned.includes(n),
       );
-      const tracks = [];
-      for (const node of members.toSorted(
-        (a, b) =>
-          rankNode(a).y - rankNode(b).y || rankNode(a).x - rankNode(b).x,
-      )) {
-        const [width, height, nested] = sizes.get(node.id);
-        const x =
-          Math.round((leftPadding + rankNode(node).x) / 10) * 10 - width / 2;
-        let track = tracks.findIndex(
-          (t) =>
-            !t.nodes.some(
-              (n) => x < n.x + n.width + 60 && x + width + 60 > n.x,
-            ),
-        );
-        if (track === -1) {
-          track = tracks.length;
-          tracks.push({ height: 0, nodes: [] });
-        }
-        const r = { element: node, x, y: 0, width, height, nested };
-        tracks[track].nodes.push(r);
-        tracks[track].height = Math.max(
-          tracks[track].height,
-          height +
-            (externalLabel(node) ? labelDimensions(node.name)[1] + 10 : 0) +
-            boundaries.filter((b) => b.attachedToRef === node).length * 60,
-        );
-      }
+      const interval = (node) => {
+        const width = sizes.get(node.id)[0],
+          center = Math.round((leftPadding + rankNode(node).x) / 10) * 10;
+        return [center - width / 2, center + width / 2];
+      };
+      const tracks = packTracks(members, edges, {
+        interval,
+        rankY: (node) => rankNode(node).y,
+        primary,
+        returnOnly,
+      }).map((track) => ({
+        nodes: track.map((node) => {
+          const [width, height, nested] = sizes.get(node.id);
+          return {
+            element: node,
+            x: interval(node)[0],
+            y: 0,
+            width,
+            height,
+            nested,
+          };
+        }),
+      }));
       const top = y;
-      if (!tracks.length) y += 200;
+      if (!tracks.length) y += 140;
       for (const track of tracks) {
-        const h =
-          Math.max(200, snap(track.height + 80 + edgeLabelSpace)) +
-          density * 80;
+        packedTracks.push(track.nodes);
         const nodeHeight = Math.max(...track.nodes.map((r) => r.height));
+        const contentHeight = Math.max(
+          ...track.nodes.map(
+            (r) =>
+              (nodeHeight + r.height) / 2 +
+              (externalLabel(r.element)
+                ? labelDimensions(r.element.name)[1] + 10
+                : 0) +
+              boundaries.filter((b) => b.attachedToRef === r.element).length *
+                60,
+          ),
+        );
+        const needsGutter =
+          hasBacktrack &&
+          (is(scope, "SubProcess") || g.graph().width > 3000 || density > 0);
+        const padding =
+          (needsGutter ? 60 : 40) + Math.max(0, edgeLabelSpace - 20);
+        const h =
+          Math.max(160, snap(contentHeight + padding + 30)) + density * 80;
         for (const r of track.nodes) {
-          r.y = Math.round((y + 50 + (nodeHeight - r.height) / 2) / 10) * 10;
+          r.y =
+            Math.round((y + padding + (nodeHeight - r.height) / 2) / 10) * 10;
           localShapes.push(r);
         }
         y += h;
@@ -243,67 +289,30 @@ function layoutAtDensity(definitions, density) {
           height: y - top,
         });
     }
-    // Compact same-row return runs locally rather than forcing them to use
-    // columns stretched by the forward path in another lane. Never move a
-    // task into reserved body/label space or change its lane or responsibility.
-    const shapeByElement = new Map(localShapes.map((s) => [s.element, s]));
-    const returnPairs = edges
-      .filter(
-        (e) =>
-          returns.has(e.id) &&
-          is(e.sourceRef, "Task") &&
-          is(e.targetRef, "Task") &&
-          e.sourceRef.outgoing?.length === 1 &&
-          e.targetRef.incoming?.length === 1 &&
-          e.targetRef.outgoing?.some((f) => returns.has(f.id)),
-      )
-      .map((e) => ({
-        source: shapeByElement.get(e.sourceRef),
-        target: shapeByElement.get(e.targetRef),
-      }))
-      .filter((pair) => pair.source && pair.target)
-      .sort((a, b) => b.source.x - a.source.x);
-    for (const { source, target } of returnPairs) {
-      if (
-        source.y + source.height / 2 !== target.y + target.height / 2 ||
-        target.x >= source.x
-      )
-        continue;
-      const gap =
-        70 +
-        density * 80 +
-        (boundaries.some((b) => b.attachedToRef === target.element) ? 160 : 0);
-      const desired = source.x - target.width - gap;
-      if (desired <= target.x) continue;
-      const candidate = { ...target, x: desired };
-      const blocked = localShapes.some((other) => {
-        if (other === target) return false;
-        if (intersects(candidate, other, 30)) return true;
-        if (!externalLabel(other.element)) return false;
-        const [width, height] = labelDimensions(other.element.name);
-        return intersects(
-          candidate,
-          {
-            x: other.x + other.width / 2 - width / 2,
-            y: other.y + other.height + 10,
-            width,
-            height,
-          },
-          20,
-        );
-      });
-      if (!blocked) target.x = desired;
-    }
+    const extent = (s) => {
+      const labelWidth = externalLabel(s.element)
+        ? labelDimensions(s.element.name)[0]
+        : 0;
+      const half = Math.max(s.width, labelWidth) / 2;
+      return {
+        left: half,
+        right:
+          half +
+          (boundaries.some((b) => b.attachedToRef === s.element) ? 160 : 0),
+      };
+    };
+    compactTracks({
+      tracks: packedTracks,
+      edges,
+      returns,
+      left: leftPadding,
+      gap: 70 + density * 80,
+      extent,
+    });
     const width = snap(
       Math.max(
         660,
-        ...localShapes.map(
-          (r) =>
-            r.x +
-            r.width +
-            100 +
-            (boundaries.some((b) => b.attachedToRef === r.element) ? 160 : 0),
-        ),
+        ...localShapes.map((r) => r.x + r.width / 2 + extent(r).right + 100),
       ),
     );
     const height = snap(y + (leaves.length ? 0 : 50));
@@ -360,9 +369,7 @@ function layoutAtDensity(definitions, density) {
               .indexOf(r.element)
           : 0;
         const label = {
-          x: host
-            ? host.x + host.width + 20
-            : snap(r.x + r.width / 2 - width / 2),
+          x: host ? host.x + host.width + 20 : r.x + r.width / 2 - width / 2,
           y: host
             ? host.y + host.height + 40 + boundaryIndex * 50
             : r.y + r.height + 10,
@@ -377,22 +384,39 @@ function layoutAtDensity(definitions, density) {
     const orderedEdges = edges.toSorted(
       (a, b) => Number(returns.has(a.id)) - Number(returns.has(b.id)),
     );
-    const plannedEdges = orderedEdges.map((e) => ({
-      source: byId.get(e.sourceRef?.id),
-      target: byId.get(e.targetRef?.id),
-      returning: returns.has(e.id),
-    }));
+    const plannedEdges = orderedEdges.map((e) => {
+      const source = byId.get(e.sourceRef?.id),
+        target = byId.get(e.targetRef?.id);
+      return {
+        source,
+        target,
+        returning: returns.has(e.id),
+        straight:
+          source &&
+          target &&
+          source.y + source.height / 2 === target.y + target.height / 2 &&
+          (primary.edges.has(e.id) ||
+            (e.sourceRef.outgoing?.length === 1 &&
+              e.targetRef.incoming?.length === 1)),
+      };
+    });
     if (plannedEdges.some((e) => !e.source || !e.target))
       throw new Error("A connection points outside its process scope.");
+    const separators = [...laneBounds.values()].flatMap((lane) => [
+      { x: lane.x, y: lane.y, width: width - lane.x },
+      { x: lane.x, y: lane.y + lane.height, width: width - lane.x },
+    ]);
     const route = makeRouter(
       [...localShapes, ...localLabels],
       {
         x: asPool ? 75 : 20,
-        y: 20,
+        y: contentTop + 10,
         width: width - (asPool ? 100 : 40),
-        height: height - 40,
+        height: height - contentTop - 20,
       },
       plannedEdges,
+      [],
+      separators,
     );
     for (const edge of orderedEdges) {
       const source = byId.get(edge.sourceRef?.id),
@@ -402,7 +426,13 @@ function layoutAtDensity(definitions, density) {
           "A connection points outside its process scope. Fix the source BPMN before importing.",
         );
       const points = route(source, target);
-      const r = { element: edge, points };
+      localConnections.push({ element: edge, points });
+    }
+    // Place labels after every line is known, including later-routed returns.
+    // Text must not be laid over another connector or a subprocess title.
+    for (const r of localConnections) {
+      const edge = r.element,
+        points = r.points;
       if (edge.name) {
         const segments = points
           .slice(1)
@@ -415,32 +445,55 @@ function layoutAtDensity(definitions, density) {
         const [lw, lh] = labelDimensions(edge.name, true);
         search: for (const s of segments) {
           const horizontal = s.a.y === s.b.y;
-          for (const t of [0.5, 0.25, 0.75])
-            for (const shift of [-25, 15, -45, 35, -65, 55]) {
+          for (const t of [0.5, 0.25, 0.75, 0.1, 0.9])
+            for (const shift of [-30, 20, -50, 40, -70, 60, -90, 80]) {
               const label = {
                 element: edge,
-                x: snap(
-                  s.a.x + (s.b.x - s.a.x) * t - (horizontal ? lw / 2 : -8),
-                ),
-                y: snap(
-                  s.a.y +
-                    (s.b.y - s.a.y) * t +
-                    shift -
-                    (shift < 0 ? lh - 20 : 0),
-                ),
+                x:
+                  Math.round(
+                    (s.a.x + (s.b.x - s.a.x) * t - (horizontal ? lw / 2 : -8)) /
+                      10,
+                  ) * 10,
+                y:
+                  Math.round(
+                    (s.a.y +
+                      (s.b.y - s.a.y) * t +
+                      shift -
+                      (shift < 0 ? lh - 20 : 0)) /
+                      10,
+                  ) * 10,
                 width: lw,
                 height: lh,
               };
               if (
                 label.x < 75 ||
-                label.y < 10 ||
+                label.y < contentTop + 10 ||
                 label.x + label.width > width ||
-                label.y + label.height > height
+                label.y + label.height > height ||
+                separators.some(
+                  (s) =>
+                    s.y >= label.y - 5 && s.y <= label.y + label.height + 5,
+                )
               )
                 continue;
               if (
                 ![...localShapes, ...localLabels].some((o) =>
                   intersects(label, o, 5),
+                ) &&
+                !localConnections.some((connection) =>
+                  connection.points.slice(1).some((b, i) => {
+                    const a = connection.points[i],
+                      pad = 3;
+                    return a.x === b.x
+                      ? a.x >= label.x - pad &&
+                          a.x <= label.x + label.width + pad &&
+                          Math.max(a.y, b.y) >= label.y - pad &&
+                          Math.min(a.y, b.y) <= label.y + label.height + pad
+                      : a.y >= label.y - pad &&
+                          a.y <= label.y + label.height + pad &&
+                          Math.max(a.x, b.x) >= label.x - pad &&
+                          Math.min(a.x, b.x) <= label.x + label.width + pad;
+                  }),
                 )
               ) {
                 r.label = label;
@@ -455,7 +508,6 @@ function layoutAtDensity(definitions, density) {
           throw error;
         }
       }
-      localConnections.push(r);
     }
     const offsetShape = (s, x, y) => {
       const out = { ...s, x: s.x + x, y: s.y + y };

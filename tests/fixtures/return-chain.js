@@ -13,6 +13,7 @@ export async function returnChain({
   returning = 1,
   returnLane = "Requester",
   reversed = false,
+  returnGateways = 0,
 } = {}) {
   const d = await parseXML(await template()),
     process = d.rootElements.find((e) => e.$type === "bpmn:Process");
@@ -36,6 +37,25 @@ export async function returnChain({
   const lane = allLanes(process).find((l) => l.name === returnLane);
   for (let i = 0; i < returning; i++)
     step = insert(step, `Return ${i + 1}`, lane);
+  for (let i = 0; i < returnGateways; i++) {
+    const flow = revise.incoming[0],
+      source = flow.sourceRef,
+      wasDefault = source.default === flow;
+    const gateway = create(
+      "ExclusiveGateway",
+      { name: "Exclusive gateway" },
+      process,
+    );
+    process.flowElements.push(gateway);
+    assignLane(gateway, laneOf(revise));
+    removeFlow(flow);
+    const before = addFlow(process, source, gateway, {
+      name: flow.name,
+      conditionExpression: flow.conditionExpression,
+    });
+    if (wasDefault) source.default = before;
+    addFlow(process, gateway, revise);
+  }
   if (reversed) process.flowElements.reverse();
   return { definitions: d, review, revise, terminal: step };
 }

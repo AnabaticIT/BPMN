@@ -1,4 +1,4 @@
-import data from "./family-law-data.json";
+import data from "./family-law-data.json" with { type: "json" };
 import { create, addFlow, assignLane, serialize } from "./model";
 import { newDefinitions, addLane } from "./templates";
 
@@ -14,6 +14,8 @@ export async function familyLawTemplate(id) {
   const { d, process, pool } = newDefinitions(source.title);
   process.id = source.id;
   pool.name = "Law firm";
+  if (source.nodes.some((node) => node.call))
+    d.$attrs["xmlns:familylaw"] = d.targetNamespace;
   process.documentation = [
     create("Documentation", {
       text: source.purpose + "\n" + source.rules.join("\n"),

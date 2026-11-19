@@ -57,6 +57,7 @@ export function makeRouter(
   bounds,
   plannedEdges = [],
   existingRoutes = [],
+  separators = [],
 ) {
   const blocked = new Set(),
     used = new Map();
@@ -79,6 +80,14 @@ export function makeRouter(
     minY = Math.floor(bounds.y / GRID),
     maxX = Math.ceil((bounds.x + bounds.width) / GRID),
     maxY = Math.ceil((bounds.y + bounds.height) / GRID);
+  const alongSeparator = (x, y, dir) =>
+    (dir === 0 || dir === 2) &&
+    separators.some(
+      (s) =>
+        Math.abs(y * GRID - s.y) <= GRID &&
+        x * GRID >= s.x &&
+        x * GRID <= s.x + s.width,
+    );
   const vectors = [
     [1, 0],
     [0, 1],
@@ -92,6 +101,10 @@ export function makeRouter(
   function preferred(source, target) {
     const boundary = source.element?.$type === "bpmn:BoundaryEvent";
     const backward = target.x + target.width / 2 < source.x + source.width / 2;
+    const returning = plannedEdges.some(
+      (e) => e.source === source && e.target === target && e.returning,
+    );
+    const targetOut = plannedEdges.filter((e) => e.source === target);
     let sourceSide = boundary ? 1 : backward ? 2 : 0;
     let targetSide = backward ? 0 : 2;
     if (
@@ -117,6 +130,19 @@ export function makeRouter(
         sourceSide = side;
         targetSide = other;
       }
+    }
+    // Compaction can put a short forward path's split slightly left of the
+    // return run. Its branch still approaches the run from the right; using
+    // raw x coordinates here would take the returning task's left outlet.
+    if (
+      !boundary &&
+      returning &&
+      targetOut.length &&
+      targetOut.every((e) => e.returning) &&
+      source.y + source.height / 2 !== target.y + target.height / 2
+    ) {
+      sourceSide = source.y < target.y ? 1 : 3;
+      targetSide = 0;
     }
     // A returning branch leaves the top of its gateway, away from the
     // forward incoming line on the left. Task return entries stay at the
@@ -166,9 +192,8 @@ export function makeRouter(
         cells.every(
           (key, i) =>
             !blocked.has(key) &&
-            ![...(stubOwners.get(key) || [])].some(
-              (owner) => owner !== source && owner !== target,
-            ) &&
+            !alongSeparator(start.x + dx * i, start.y + dy * i, sourceSide) &&
+            !reservedStub(key, source, target, sourceSide, targetSide) &&
             !travel.has(
               `${start.x + dx * i},${start.y + dy * i},${(sourceSide + 2) % 4}`,
             ) &&
@@ -177,6 +202,86 @@ export function makeRouter(
       ) {
         cells.forEach((key) => used.set(key, (used.get(key) || 0) + 1));
         return ports;
+      }
+    }
+    // Expanded subprocesses can be thousands of grid cells wide. Try their
+    // visibility gutters before a cell-by-cell search; each candidate still
+    // observes the same body, port-corridor and direction reservations.
+    if (Math.abs(start.x - end.x) + Math.abs(start.y - end.y) > 200) {
+      const candidates = [
+        [start, { x: start.x, y: end.y }, end],
+        [start, { x: end.x, y: start.y }, end],
+      ];
+      const ys = new Set([minY, maxY]),
+        xs = new Set([minX, maxX]);
+      for (const r of obstacles) {
+        ys.add(Math.floor((r.y - 40) / GRID));
+        ys.add(Math.ceil((r.y + r.height + 40) / GRID));
+        xs.add(Math.floor((r.x - 40) / GRID));
+        xs.add(Math.ceil((r.x + r.width + 40) / GRID));
+      }
+      for (const y of ys)
+        if (y >= minY && y <= maxY)
+          candidates.push([start, { x: start.x, y }, { x: end.x, y }, end]);
+      for (const x of xs)
+        if (x >= minX && x <= maxX)
+          candidates.push([start, { x, y: start.y }, { x, y: end.y }, end]);
+      const length = (path) =>
+        path
+          .slice(1)
+          .reduce(
+            (n, p, i) =>
+              n + Math.abs(p.x - path[i].x) + Math.abs(p.y - path[i].y),
+            0,
+          );
+      candidates.sort((a, b) => length(a) - length(b));
+      for (const candidate of candidates) {
+        const path = candidate.filter(
+          (p, i) =>
+            !i || p.x !== candidate[i - 1].x || p.y !== candidate[i - 1].y,
+        );
+        const cells = [];
+        let previous = sourceSide,
+          valid = true;
+        for (let i = 1; i < path.length && valid; i++) {
+          const a = path[i - 1],
+            b = path[i];
+          const dir = b.x > a.x ? 0 : b.y > a.y ? 1 : b.x < a.x ? 2 : 3;
+          if (dir === (previous + 2) % 4) {
+            valid = false;
+            break;
+          }
+          previous = dir;
+          let x = a.x,
+            y = a.y;
+          while (true) {
+            const key = pointKey(x, y);
+            if (
+              x < minX ||
+              x > maxX ||
+              y < minY ||
+              y > maxY ||
+              blocked.has(key) ||
+              alongSeparator(x, y, dir) ||
+              reservedStub(key, source, target, sourceSide, targetSide) ||
+              travel.has(`${x},${y},${(dir + 2) % 4}`)
+            ) {
+              valid = false;
+              break;
+            }
+            cells.push(key);
+            if (x === b.x && y === b.y) break;
+            x += vectors[dir][0];
+            y += vectors[dir][1];
+          }
+        }
+        if (!valid || previous !== arrival) continue;
+        cells.forEach((key) => used.set(key, (used.get(key) || 0) + 1));
+        return compact([
+          ports[0],
+          ...path.map((p) => ({ x: p.x * GRID, y: p.y * GRID })),
+          ports[1],
+        ]);
       }
     }
     const open = new Heap(),
@@ -212,9 +317,8 @@ export function makeRouter(
           x > maxX ||
           y > maxY ||
           blocked.has(pk) ||
-          [...(stubOwners.get(pk) || [])].some(
-            (owner) => owner !== source && owner !== target,
-          ) ||
+          alongSeparator(x, y, dir) ||
+          reservedStub(pk, source, target, sourceSide, targetSide) ||
           travel.has(`${x},${y},${(dir + 2) % 4}`)
         )
           continue;
@@ -289,12 +393,13 @@ export function makeRouter(
       [edge.target, false, sides[1]],
     ]) {
       if (!incidences.has(node)) incidences.set(node, []);
-      incidences.get(node).push({ outgoing, side, weight });
+      incidences
+        .get(node)
+        .push({ outgoing, side, weight, straight: edge.straight });
     }
   }
   for (const [node, incident] of incidences) {
-    let best,
-      bestCost = Infinity;
+    let best, bestScore;
     for (let mask = 0; mask < 16; mask++) {
       const fixed = claim(node);
       if (
@@ -302,23 +407,35 @@ export function makeRouter(
         [...fixed.incoming].some((side) => mask & (1 << side))
       )
         continue;
-      let cost = 0;
+      let cost = 0,
+        straightCost = 0,
+        flexibility = 0;
       for (const item of incident) {
         const choices = [0, 1, 2, 3].filter(
           (side) =>
             Boolean(mask & (1 << side)) === item.outgoing &&
             clear(node, side, item.outgoing),
         );
-        // On equal direction costs, retain more usable faces for branches.
-        // Reserving a single exit can trap a later return beside an earlier one.
-        cost += choices.length
-          ? Math.min(...choices.map((side) => sideCost(side, item.side))) *
-              item.weight +
-            1 / choices.length
+        const penalty = choices.length
+          ? Math.min(...choices.map((side) => sideCost(side, item.side)))
           : Infinity;
+        cost += penalty * item.weight;
+        if (item.straight) straightCost += penalty;
+        flexibility += choices.length ? 1 / choices.length : Infinity;
       }
-      if (cost < bestCost) {
-        bestCost = cost;
+      // Preserve feasible straight runs before balancing other directions.
+      // Flexibility breaks exact ties; it must not outweigh direction costs
+      // when a gateway has many branches.
+      const score = [straightCost, cost, flexibility];
+      const better =
+        !bestScore ||
+        score.some(
+          (value, i) =>
+            value < bestScore[i] &&
+            score.slice(0, i).every((v, j) => v === bestScore[j]),
+        );
+      if (Number.isFinite(cost) && better) {
+        bestScore = score;
         best = mask;
       }
     }
@@ -334,10 +451,19 @@ export function makeRouter(
         [dx, dy] = vectors[side];
       for (const n of [2, 3]) {
         const key = pointKey(snap(p.x) + dx * n, snap(p.y) + dy * n);
-        if (!stubOwners.has(key)) stubOwners.set(key, new Set());
-        stubOwners.get(key).add(node);
+        if (!stubOwners.has(key)) stubOwners.set(key, []);
+        stubOwners.get(key).push({ node, side });
       }
     }
+  function reservedStub(key, source, target, sourceSide, targetSide) {
+    return (stubOwners.get(key) || []).some(({ node, side }) =>
+      node === source
+        ? side !== sourceSide
+        : node === target
+          ? side !== targetSide
+          : true,
+    );
+  }
   function stubConflict(node, side, outgoing) {
     const p = port(node, side),
       [dx, dy] = vectors[side];

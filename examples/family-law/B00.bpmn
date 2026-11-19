@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_4805da0f4648" targetNamespace="https://anabaticit.com/bpmn-studio" exporter="BPMN Studio" exporterVersion="1.0.0">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:familylaw="https://anabaticit.com/bpmn-studio" id="Definitions_1666a81b773c" targetNamespace="https://anabaticit.com/bpmn-studio" exporter="BPMN Studio" exporterVersion="1.0.0">
   <bpmn:process id="B00" name="00. Family law matter: business process" isExecutable="false">
-    <bpmn:documentation id="Documentation_a8e1a45429c5">Firm-side view of an ordinary Australian FCFCOA parenting/property matter. The client may engage the firm after proceedings have started. Urgent applications can require an accelerated route.
+    <bpmn:documentation id="Documentation_97fdfb0ab00d">Firm-side view of an ordinary Australian FCFCOA parenting/property matter. The client may engage the firm after proceedings have started. Urgent applications can require an accelerated route.
 </bpmn:documentation>
-    <bpmn:laneSet id="LaneSet_9ba2c5c7cf74">
-      <bpmn:lane id="Lane_d2dc8835d217" name="Solicitor">
+    <bpmn:laneSet id="LaneSet_da4e595806e3">
+      <bpmn:lane id="Lane_e7c6ba5bf6b6" name="Solicitor">
         <bpmn:flowNodeRef>B00_start</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>B00_intake</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>B00_act</bpmn:flowNodeRef>
@@ -18,7 +18,7 @@
         <bpmn:flowNodeRef>B00_finish</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>B00_end</bpmn:flowNodeRef>
       </bpmn:lane>
-      <bpmn:lane id="Lane_088e7243b9f2" name="Legal support">
+      <bpmn:lane id="Lane_b1fd29b9601c" name="Legal support">
         <bpmn:flowNodeRef>B00_file</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>B00_serve</bpmn:flowNodeRef>
       </bpmn:lane>
@@ -27,7 +27,7 @@
       <bpmn:outgoing>B00_F0</bpmn:outgoing>
     </bpmn:startEvent>
     <bpmn:callActivity id="B00_intake" name="Assess enquiry and obtain instructions" calledElement="familylaw:B01">
-      <bpmn:documentation id="Documentation_24e9a1b54a64">Related workflow: B01. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
+      <bpmn:documentation id="Documentation_0ae4d777a9c9">Related workflow: B01. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
       <bpmn:incoming>B00_F0</bpmn:incoming>
       <bpmn:outgoing>B00_F1</bpmn:outgoing>
     </bpmn:callActivity>
@@ -40,7 +40,7 @@
       <bpmn:incoming>B00_F2</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:callActivity id="B00_pre" name="Complete applicable pre-action work" calledElement="familylaw:B02">
-      <bpmn:documentation id="Documentation_4db945134046">Related workflow: B02. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
+      <bpmn:documentation id="Documentation_bce428965eb5">Related workflow: B02. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
       <bpmn:incoming>B00_F3</bpmn:incoming>
       <bpmn:outgoing>B00_F4</bpmn:outgoing>
     </bpmn:callActivity>
@@ -58,27 +58,27 @@
       <bpmn:outgoing>B00_F7</bpmn:outgoing>
     </bpmn:task>
     <bpmn:callActivity id="B00_docs" name="Prepare application or response and supporting documents" calledElement="familylaw:B03">
-      <bpmn:documentation id="Documentation_bee7af93be2a">Related workflow: B03. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
+      <bpmn:documentation id="Documentation_ebddc88d2084">Related workflow: B03. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
       <bpmn:incoming>B00_F7</bpmn:incoming>
       <bpmn:outgoing>B00_F8</bpmn:outgoing>
     </bpmn:callActivity>
     <bpmn:callActivity id="B00_file" name="File required documents" calledElement="familylaw:B04">
-      <bpmn:documentation id="Documentation_4522dcebae3c">Related workflow: B04. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
+      <bpmn:documentation id="Documentation_9795eaed373f">Related workflow: B04. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
       <bpmn:incoming>B00_F8</bpmn:incoming>
       <bpmn:outgoing>B00_F9</bpmn:outgoing>
     </bpmn:callActivity>
     <bpmn:callActivity id="B00_serve" name="Serve documents and establish proof" calledElement="familylaw:B05">
-      <bpmn:documentation id="Documentation_c390cd801bcb">Related workflow: B05. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
+      <bpmn:documentation id="Documentation_e35778492073">Related workflow: B05. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
       <bpmn:incoming>B00_F9</bpmn:incoming>
       <bpmn:outgoing>B00_F10</bpmn:outgoing>
     </bpmn:callActivity>
     <bpmn:callActivity id="B00_court" name="Progress court proceedings and resolution" calledElement="familylaw:B07">
-      <bpmn:documentation id="Documentation_76c22cc9ca46">Related workflow: B07. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
+      <bpmn:documentation id="Documentation_e72ab7c0859d">Related workflow: B07. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
       <bpmn:incoming>B00_F10</bpmn:incoming>
       <bpmn:outgoing>B00_F11</bpmn:outgoing>
     </bpmn:callActivity>
     <bpmn:callActivity id="B00_finish" name="Implement agreement or final orders and close file" calledElement="familylaw:B08">
-      <bpmn:documentation id="Documentation_f16d9b284e94">Related workflow: B08. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
+      <bpmn:documentation id="Documentation_fa78f8ced80a">Related workflow: B08. Open it through New diagram &gt; Family law workflows.</bpmn:documentation>
       <bpmn:incoming>B00_F11</bpmn:incoming>
       <bpmn:incoming>B00_F12</bpmn:incoming>
       <bpmn:outgoing>B00_F13</bpmn:outgoing>
@@ -89,17 +89,17 @@
     <bpmn:sequenceFlow id="B00_F0" name="" sourceRef="B00_start" targetRef="B00_intake" />
     <bpmn:sequenceFlow id="B00_F1" name="" sourceRef="B00_intake" targetRef="B00_act" />
     <bpmn:sequenceFlow id="B00_F2" name="No" sourceRef="B00_act" targetRef="B00_decline">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" id="FormalExpression_d7d506216f3b">No</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" id="FormalExpression_440b1b8baa56">No</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="B00_F3" name="Yes" sourceRef="B00_act" targetRef="B00_pre">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" id="FormalExpression_c256ec392a5f">Yes</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" id="FormalExpression_469e85c71fc5">Yes</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="B00_F4" name="" sourceRef="B00_pre" targetRef="B00_settled" />
     <bpmn:sequenceFlow id="B00_F5" name="Yes" sourceRef="B00_settled" targetRef="B00_consent">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" id="FormalExpression_88b3fc4bca6a">Yes</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" id="FormalExpression_7d57aad9013f">Yes</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="B00_F6" name="No" sourceRef="B00_settled" targetRef="B00_proceed">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" id="FormalExpression_4fc7f00580ec">No</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" id="FormalExpression_923b0d33cb68">No</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="B00_F7" name="" sourceRef="B00_proceed" targetRef="B00_docs" />
     <bpmn:sequenceFlow id="B00_F8" name="" sourceRef="B00_docs" targetRef="B00_file" />
@@ -109,155 +109,162 @@
     <bpmn:sequenceFlow id="B00_F12" name="" sourceRef="B00_consent" targetRef="B00_finish" />
     <bpmn:sequenceFlow id="B00_F13" name="" sourceRef="B00_finish" targetRef="B00_end" />
   </bpmn:process>
-  <bpmn:collaboration id="Collaboration_e1de0d473423">
-    <bpmn:participant id="Participant_3ceb69d27ace" name="Law firm" processRef="B00" />
+  <bpmn:collaboration id="Collaboration_38e2be119f76">
+    <bpmn:participant id="Participant_a3032397cc6d" name="Law firm" processRef="B00" />
   </bpmn:collaboration>
   <bpmndi:BPMNDiagram id="Diagram_Studio">
-    <bpmndi:BPMNPlane id="Plane_Studio" bpmnElement="Collaboration_e1de0d473423">
-      <bpmndi:BPMNShape id="DI_Participant_3ceb69d27ace" bpmnElement="Participant_3ceb69d27ace" isHorizontal="true">
-        <dc:Bounds x="60" y="60" width="2820" height="620" />
+    <bpmndi:BPMNPlane id="Plane_Studio" bpmnElement="Collaboration_38e2be119f76">
+      <bpmndi:BPMNShape id="DI_Participant_a3032397cc6d" bpmnElement="Participant_a3032397cc6d" isHorizontal="true">
+        <dc:Bounds x="60" y="60" width="3740" height="840" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="DI_Lane_d2dc8835d217" bpmnElement="Lane_d2dc8835d217" isHorizontal="true">
-        <dc:Bounds x="90" y="60" width="2790" height="420" />
+      <bpmndi:BPMNShape id="DI_Lane_e7c6ba5bf6b6" bpmnElement="Lane_e7c6ba5bf6b6" isHorizontal="true">
+        <dc:Bounds x="90" y="60" width="3710" height="580" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="DI_Lane_088e7243b9f2" bpmnElement="Lane_088e7243b9f2" isHorizontal="true">
-        <dc:Bounds x="90" y="480" width="2790" height="200" />
+      <bpmndi:BPMNShape id="DI_Lane_b1fd29b9601c" bpmnElement="Lane_b1fd29b9601c" isHorizontal="true">
+        <dc:Bounds x="90" y="640" width="3710" height="260" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_proceed" bpmnElement="B00_proceed">
-        <dc:Bounds x="1230" y="110" width="140" height="120" />
+        <dc:Bounds x="1630" y="100" width="140" height="120" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_docs" bpmnElement="B00_docs">
-        <dc:Bounds x="1440" y="120" width="180" height="100" />
+        <dc:Bounds x="1920" y="110" width="180" height="100" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_court" bpmnElement="B00_court">
-        <dc:Bounds x="2190" y="120" width="180" height="100" />
+        <dc:Bounds x="2910" y="110" width="180" height="100" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_pre" bpmnElement="B00_pre">
-        <dc:Bounds x="790" y="120" width="180" height="100" />
+        <dc:Bounds x="1030" y="110" width="180" height="100" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_settled" bpmnElement="B00_settled" isMarkerVisible="true">
-        <dc:Bounds x="1070" y="140" width="60" height="60" />
+        <dc:Bounds x="1390" y="130" width="60" height="60" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1040" y="210" width="120" height="40" />
+          <dc:Bounds x="1360" y="200" width="120" height="40" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_finish" bpmnElement="B00_finish">
-        <dc:Bounds x="2440" y="120" width="180" height="100" />
+        <dc:Bounds x="3240" y="110" width="180" height="100" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_end" bpmnElement="B00_end">
-        <dc:Bounds x="2730" y="150" width="40" height="40" />
+        <dc:Bounds x="3610" y="140" width="40" height="40" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="2700" y="200" width="120" height="40" />
+          <dc:Bounds x="3570" y="190" width="120" height="40" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_start" bpmnElement="B00_start">
-        <dc:Bounds x="200" y="150" width="40" height="40" />
+        <dc:Bounds x="200" y="140" width="40" height="40" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="160" y="200" width="120" height="40" />
+          <dc:Bounds x="160" y="190" width="120" height="40" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_intake" bpmnElement="B00_intake">
-        <dc:Bounds x="350" y="120" width="180" height="100" />
+        <dc:Bounds x="430" y="110" width="180" height="100" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_act" bpmnElement="B00_act" isMarkerVisible="true">
-        <dc:Bounds x="630" y="140" width="60" height="60" />
+        <dc:Bounds x="790" y="130" width="60" height="60" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="600" y="210" width="120" height="40" />
+          <dc:Bounds x="760" y="200" width="120" height="40" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_consent" bpmnElement="B00_consent">
-        <dc:Bounds x="2210" y="330" width="140" height="100" />
+        <dc:Bounds x="1630" y="400" width="140" height="100" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_decline" bpmnElement="B00_decline">
-        <dc:Bounds x="860" y="360" width="40" height="40" />
+        <dc:Bounds x="1070" y="430" width="40" height="40" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="820" y="410" width="120" height="40" />
+          <dc:Bounds x="1030" y="480" width="120" height="40" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_file" bpmnElement="B00_file">
-        <dc:Bounds x="1690" y="530" width="180" height="100" />
+        <dc:Bounds x="2250" y="680" width="180" height="100" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DI_B00_serve" bpmnElement="B00_serve">
-        <dc:Bounds x="1940" y="530" width="180" height="100" />
+        <dc:Bounds x="2580" y="680" width="180" height="100" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="DI_B00_F0" bpmnElement="B00_F0">
-        <di:waypoint x="240" y="170" />
-        <di:waypoint x="350" y="170" />
+        <di:waypoint x="240" y="160" />
+        <di:waypoint x="430" y="160" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F1" bpmnElement="B00_F1">
-        <di:waypoint x="530" y="170" />
-        <di:waypoint x="630" y="170" />
+        <di:waypoint x="610" y="160" />
+        <di:waypoint x="790" y="160" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F2" bpmnElement="B00_F2">
-        <di:waypoint x="690" y="170" />
-        <di:waypoint x="750" y="170" />
-        <di:waypoint x="750" y="380" />
-        <di:waypoint x="860" y="380" />
+        <di:waypoint x="850" y="160" />
+        <di:waypoint x="990" y="160" />
+        <di:waypoint x="990" y="450" />
+        <di:waypoint x="1070" y="450" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="760" y="260" width="80" height="20" />
+          <dc:Bounds x="1000" y="280" width="80" height="20" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F3" bpmnElement="B00_F3">
-        <di:waypoint x="690" y="170" />
-        <di:waypoint x="790" y="170" />
+        <di:waypoint x="850" y="160" />
+        <di:waypoint x="880" y="160" />
+        <di:waypoint x="880" y="150" />
+        <di:waypoint x="990" y="150" />
+        <di:waypoint x="990" y="160" />
+        <di:waypoint x="1030" y="160" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="700" y="160" width="80" height="20" />
+          <dc:Bounds x="900" y="120" width="80" height="20" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F4" bpmnElement="B00_F4">
-        <di:waypoint x="970" y="170" />
-        <di:waypoint x="1070" y="170" />
+        <di:waypoint x="1210" y="160" />
+        <di:waypoint x="1390" y="160" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F5" bpmnElement="B00_F5">
-        <di:waypoint x="1130" y="170" />
-        <di:waypoint x="1190" y="170" />
-        <di:waypoint x="1190" y="380" />
-        <di:waypoint x="2210" y="380" />
+        <di:waypoint x="1450" y="160" />
+        <di:waypoint x="1590" y="160" />
+        <di:waypoint x="1590" y="450" />
+        <di:waypoint x="1630" y="450" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1660" y="360" width="80" height="20" />
+          <dc:Bounds x="1600" y="280" width="80" height="20" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F6" bpmnElement="B00_F6">
-        <di:waypoint x="1130" y="170" />
-        <di:waypoint x="1230" y="170" />
+        <di:waypoint x="1450" y="160" />
+        <di:waypoint x="1480" y="160" />
+        <di:waypoint x="1480" y="150" />
+        <di:waypoint x="1590" y="150" />
+        <di:waypoint x="1590" y="160" />
+        <di:waypoint x="1630" y="160" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1140" y="160" width="80" height="20" />
+          <dc:Bounds x="1500" y="120" width="80" height="20" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F7" bpmnElement="B00_F7">
-        <di:waypoint x="1370" y="170" />
-        <di:waypoint x="1440" y="170" />
+        <di:waypoint x="1770" y="160" />
+        <di:waypoint x="1920" y="160" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F8" bpmnElement="B00_F8">
-        <di:waypoint x="1620" y="170" />
-        <di:waypoint x="1650" y="170" />
-        <di:waypoint x="1650" y="580" />
-        <di:waypoint x="1690" y="580" />
+        <di:waypoint x="2100" y="160" />
+        <di:waypoint x="2210" y="160" />
+        <di:waypoint x="2210" y="730" />
+        <di:waypoint x="2250" y="730" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F9" bpmnElement="B00_F9">
-        <di:waypoint x="1870" y="580" />
-        <di:waypoint x="1940" y="580" />
+        <di:waypoint x="2430" y="730" />
+        <di:waypoint x="2580" y="730" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F10" bpmnElement="B00_F10">
-        <di:waypoint x="2120" y="580" />
-        <di:waypoint x="2150" y="580" />
-        <di:waypoint x="2150" y="170" />
-        <di:waypoint x="2190" y="170" />
+        <di:waypoint x="2760" y="730" />
+        <di:waypoint x="2870" y="730" />
+        <di:waypoint x="2870" y="160" />
+        <di:waypoint x="2910" y="160" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F11" bpmnElement="B00_F11">
-        <di:waypoint x="2370" y="170" />
-        <di:waypoint x="2440" y="170" />
+        <di:waypoint x="3090" y="160" />
+        <di:waypoint x="3240" y="160" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F12" bpmnElement="B00_F12">
-        <di:waypoint x="2350" y="380" />
-        <di:waypoint x="2420" y="380" />
-        <di:waypoint x="2420" y="80" />
-        <di:waypoint x="2530" y="80" />
-        <di:waypoint x="2530" y="120" />
+        <di:waypoint x="1770" y="450" />
+        <di:waypoint x="3200" y="450" />
+        <di:waypoint x="3200" y="160" />
+        <di:waypoint x="3240" y="160" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DI_B00_F13" bpmnElement="B00_F13">
-        <di:waypoint x="2620" y="170" />
-        <di:waypoint x="2730" y="170" />
+        <di:waypoint x="3420" y="160" />
+        <di:waypoint x="3610" y="160" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

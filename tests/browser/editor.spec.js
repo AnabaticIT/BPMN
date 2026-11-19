@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { returnChain } from "../fixtures/return-chain";
+import { serialize } from "../../src/domain/model";
 async function ready(page, count = 7) {
   await expect(page.locator(".canvas-heading p")).toContainText(
     `${count} steps`,
@@ -252,10 +254,10 @@ test("long revision chains keep their return separate from the forward arrow aft
     expect(
       result.points.some(
         (points) =>
-          points.length >= 3 &&
+          points.length >= 2 &&
           points.at(-1).x === result.top.x &&
           points.at(-1).y === result.top.y &&
-          points[0].x > result.top.x &&
+          points[0].x === result.top.x &&
           points[0].y < result.top.y,
       ),
     ).toBe(true);
@@ -269,9 +271,11 @@ test("long revision chains keep their return separate from the forward arrow aft
   const handle = await page
     .getByRole("button", { name: "Insert a task here" })
     .boundingBox();
-  expect(Math.abs(handle.x + handle.width / 2 - taskBox.x)).toBeLessThan(3);
   expect(
-    Math.abs(handle.y + handle.height / 2 - (taskBox.y + taskBox.height / 2)),
+    Math.abs(handle.x + handle.width / 2 - (taskBox.x + taskBox.width / 2)),
+  ).toBeLessThan(3);
+  expect(
+    Math.abs(handle.y + handle.height / 2 - (taskBox.y + taskBox.height)),
   ).toBeLessThan(3);
   await page.screenshot({ path: testInfo.outputPath("long-return-chain.png") });
   await page
@@ -283,6 +287,115 @@ test("long revision chains keep their return separate from the forward arrow aft
   await ready(page, 11);
   await assertReturn();
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("imported return gateway compacts both rows and keeps a centered vertical return through reload and edits", async ({
+  page,
+}, testInfo) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (["error", "warning"].includes(message.type()))
+      errors.push(message.text());
+  });
+  const fixture = await returnChain({ returnGateways: 1 });
+  await page.setViewportSize({ width: 2200, height: 1100 });
+  await page.goto("/");
+  await ready(page);
+  await page.locator("input[type=file]").setInputFiles({
+    name: "Compacted approval.bpmn",
+    mimeType: "application/xml",
+    buffer: Buffer.from(await serialize(fixture.definitions)),
+  });
+  await ready(page, 11);
+  await expect(page).toHaveTitle(/BPMN Studio/);
+  await expect(page.locator("vite-error-overlay")).toHaveCount(0);
+  const assertCompact = async () => {
+    const result = await page.evaluate(() => {
+      const library = JSON.parse(localStorage.getItem("bpmn-studio:v1"));
+      const xml = new DOMParser().parseFromString(
+        library.documents.find((d) => d.id === library.active).xml,
+        "application/xml",
+      );
+      const elements = [...xml.getElementsByTagNameNS("*", "BPMNShape")];
+      const shape = (name) => {
+        const node = [...xml.querySelectorAll("[name]")].find(
+          (e) => e.getAttribute("name") === name,
+        );
+        const bounds = elements
+          .find((e) => e.getAttribute("bpmnElement") === node.id)
+          .getElementsByTagNameNS("*", "Bounds")[0];
+        return Object.fromEntries(
+          ["x", "y", "width", "height"].map((key) => [
+            key,
+            Number(bounds.getAttribute(key)),
+          ]),
+        );
+      };
+      return Object.fromEntries(
+        [
+          "Review request",
+          "Forward 1",
+          "Forward 2",
+          "Return 1",
+          "Revise request",
+        ].map((name) => [name, shape(name)]),
+      );
+    });
+    const review = result["Review request"],
+      first = result["Forward 1"],
+      second = result["Forward 2"],
+      returning = result["Return 1"],
+      revise = result["Revise request"];
+    expect(first.x - review.x - review.width).toBe(70);
+    expect(second.x - first.x - first.width).toBe(70);
+    expect(revise.x - returning.x - returning.width).toBe(70);
+    expect(returning.x + returning.width / 2).toBe(review.x + review.width / 2);
+  };
+  await assertCompact();
+  await page
+    .locator(`.djs-shape[data-element-id="${fixture.terminal.id}"] .djs-hit`)
+    .click();
+  const taskBox = await page
+    .locator(
+      `.djs-shape[data-element-id="${fixture.terminal.id}"] .djs-visual > rect`,
+    )
+    .first()
+    .boundingBox();
+  const handle = await page
+    .getByRole("button", { name: "Insert a task here" })
+    .boundingBox();
+  expect(
+    Math.abs(handle.x + handle.width / 2 - taskBox.x - taskBox.width / 2),
+  ).toBeLessThan(2);
+  expect(
+    Math.abs(handle.y + handle.height / 2 - taskBox.y - taskBox.height),
+  ).toBeLessThan(2);
+  await page.screenshot({ path: testInfo.outputPath("compacted-desktop.png") });
+  await page
+    .locator(".diagram-viewport")
+    .screenshot({ path: testInfo.outputPath("compacted-diagram.png") });
+  await page.reload();
+  await ready(page, 11);
+  await assertCompact();
+  await page
+    .locator(`.djs-shape[data-element-id="${fixture.terminal.id}"] .djs-hit`)
+    .click();
+  await page.getByRole("button", { name: "Insert a task here" }).click();
+  await ready(page, 12);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Close properties" }).click();
+  await expect(
+    page.getByRole("button", { name: "Export", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("compacted-mobile.png") });
 });
 
 test("insertion handle scales with its task and stays centered while zooming", async ({

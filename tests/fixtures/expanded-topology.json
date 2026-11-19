@@ -1,0 +1,932 @@
+{
+  "roles": ["Role 1", "Role 2"],
+  "nodes": [
+    {
+      "id": "Node_000",
+      "kind": "StartEvent",
+      "role": "Role 1"
+    },
+    {
+      "id": "Node_001",
+      "kind": "SubProcess",
+      "role": "Role 1",
+      "scope": {
+        "roles": ["Role 2", "Role 1"],
+        "nodes": [
+          {
+            "id": "Node_002",
+            "kind": "StartEvent",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_003",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_004",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_005",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_006",
+            "kind": "EndEvent",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_007",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_008",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_009",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_010",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_011",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_012",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_013",
+            "kind": "EndEvent",
+            "role": "Role 1"
+          }
+        ],
+        "edges": [
+          ["Flow_000", "Node_002", "Node_003", ""],
+          ["Flow_001", "Node_003", "Node_004", ""],
+          ["Flow_002", "Node_004", "Node_005", "No"],
+          ["Flow_003", "Node_005", "Node_006", ""],
+          ["Flow_004", "Node_004", "Node_007", "Yes"],
+          ["Flow_005", "Node_007", "Node_008", ""],
+          ["Flow_006", "Node_008", "Node_009", "Yes"],
+          ["Flow_007", "Node_008", "Node_010", "No"],
+          ["Flow_008", "Node_009", "Node_010", ""],
+          ["Flow_009", "Node_010", "Node_011", ""],
+          ["Flow_010", "Node_011", "Node_012", ""],
+          ["Flow_011", "Node_012", "Node_013", ""]
+        ]
+      }
+    },
+    {
+      "id": "Node_014",
+      "kind": "ExclusiveGateway",
+      "role": "Role 1"
+    },
+    {
+      "id": "Node_015",
+      "kind": "EndEvent",
+      "role": "Role 1"
+    },
+    {
+      "id": "Node_016",
+      "kind": "SubProcess",
+      "role": "Role 1",
+      "scope": {
+        "roles": ["Role 1"],
+        "nodes": [
+          {
+            "id": "Node_017",
+            "kind": "StartEvent",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_018",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_019",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_020",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_021",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_022",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_023",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_024",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_025",
+            "kind": "EndEvent",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_026",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_027",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_028",
+            "kind": "EndEvent",
+            "role": "Role 1"
+          }
+        ],
+        "edges": [
+          ["Flow_012", "Node_017", "Node_018", ""],
+          ["Flow_013", "Node_018", "Node_019", ""],
+          ["Flow_014", "Node_019", "Node_020", "Yes"],
+          ["Flow_015", "Node_020", "Node_027", ""],
+          ["Flow_016", "Node_019", "Node_021", "No"],
+          ["Flow_017", "Node_021", "Node_022", ""],
+          ["Flow_018", "Node_022", "Node_023", ""],
+          ["Flow_019", "Node_023", "Node_024", "Yes"],
+          ["Flow_020", "Node_024", "Node_025", ""],
+          ["Flow_021", "Node_023", "Node_026", "No"],
+          ["Flow_022", "Node_026", "Node_027", ""],
+          ["Flow_023", "Node_027", "Node_028", ""]
+        ]
+      }
+    },
+    {
+      "id": "Node_029",
+      "kind": "ExclusiveGateway",
+      "role": "Role 1"
+    },
+    {
+      "id": "Node_030",
+      "kind": "Task",
+      "role": "Role 1"
+    },
+    {
+      "id": "Node_031",
+      "kind": "Task",
+      "role": "Role 1"
+    },
+    {
+      "id": "Node_032",
+      "kind": "SubProcess",
+      "role": "Role 1",
+      "scope": {
+        "roles": ["Role 1", "Role 2"],
+        "nodes": [
+          {
+            "id": "Node_033",
+            "kind": "StartEvent",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_034",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_035",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_036",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_037",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_038",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_039",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_040",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_041",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_042",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_043",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_044",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_045",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_046",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_047",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_048",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_049",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_050",
+            "kind": "EndEvent",
+            "role": "Role 1"
+          }
+        ],
+        "edges": [
+          ["Flow_024", "Node_033", "Node_034", ""],
+          ["Flow_025", "Node_034", "Node_035", ""],
+          ["Flow_026", "Node_035", "Node_036", "No"],
+          [
+            "Flow_027",
+            "Node_036",
+            "Node_034",
+            "Another outcome requires a further review"
+          ],
+          ["Flow_028", "Node_035", "Node_037", "Yes"],
+          ["Flow_029", "Node_037", "Node_038", ""],
+          ["Flow_030", "Node_038", "Node_039", ""],
+          ["Flow_031", "Node_039", "Node_040", ""],
+          ["Flow_032", "Node_040", "Node_041", "Yes"],
+          ["Flow_033", "Node_041", "Node_038", ""],
+          ["Flow_034", "Node_040", "Node_042", "No"],
+          ["Flow_035", "Node_042", "Node_043", "Yes"],
+          ["Flow_036", "Node_043", "Node_044", ""],
+          ["Flow_037", "Node_044", "Node_041", "Alternative outcome"],
+          ["Flow_038", "Node_044", "Node_045", "Yes"],
+          ["Flow_039", "Node_042", "Node_045", "No"],
+          ["Flow_040", "Node_045", "Node_046", "Yes"],
+          ["Flow_041", "Node_046", "Node_047", ""],
+          ["Flow_042", "Node_047", "Node_048", ""],
+          ["Flow_043", "Node_048", "Node_046", "Alternative outcome"],
+          ["Flow_044", "Node_048", "Node_049", "Yes"],
+          ["Flow_045", "Node_045", "Node_049", "No"],
+          ["Flow_046", "Node_049", "Node_050", ""]
+        ]
+      }
+    },
+    {
+      "id": "Node_051",
+      "kind": "SubProcess",
+      "role": "Role 2",
+      "scope": {
+        "roles": ["Role 1", "Role 2"],
+        "nodes": [
+          {
+            "id": "Node_052",
+            "kind": "StartEvent",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_053",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_054",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_055",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_056",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_057",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_058",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_059",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_060",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_061",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_062",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_063",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_064",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_065",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_066",
+            "kind": "EndEvent",
+            "role": "Role 1"
+          }
+        ],
+        "edges": [
+          ["Flow_047", "Node_052", "Node_053", ""],
+          ["Flow_048", "Node_053", "Node_054", ""],
+          ["Flow_049", "Node_054", "Node_056", "Yes"],
+          ["Flow_050", "Node_054", "Node_055", "No"],
+          ["Flow_051", "Node_055", "Node_056", "Alternative outcome"],
+          ["Flow_052", "Node_056", "Node_057", ""],
+          ["Flow_053", "Node_057", "Node_058", ""],
+          ["Flow_054", "Node_058", "Node_059", "Alternative outcome"],
+          ["Flow_055", "Node_059", "Node_057", ""],
+          [
+            "Flow_056",
+            "Node_058",
+            "Node_060",
+            "Another outcome requires a further review"
+          ],
+          ["Flow_057", "Node_060", "Node_061", ""],
+          [
+            "Flow_058",
+            "Node_061",
+            "Node_053",
+            "Another outcome requires a further review"
+          ],
+          ["Flow_059", "Node_058", "Node_062", "Alternative outcome"],
+          ["Flow_060", "Node_062", "Node_063", ""],
+          ["Flow_061", "Node_063", "Node_064", "No"],
+          ["Flow_062", "Node_064", "Node_057", ""],
+          ["Flow_063", "Node_063", "Node_065", "Yes"],
+          ["Flow_064", "Node_065", "Node_066", ""]
+        ]
+      }
+    },
+    {
+      "id": "Node_067",
+      "kind": "SubProcess",
+      "role": "Role 2",
+      "scope": {
+        "roles": ["Role 1", "Role 2"],
+        "nodes": [
+          {
+            "id": "Node_068",
+            "kind": "StartEvent",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_069",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_070",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_071",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_072",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_073",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_074",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_075",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_076",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_077",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_078",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_079",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_080",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_081",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_082",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_083",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_084",
+            "kind": "EndEvent",
+            "role": "Role 1"
+          }
+        ],
+        "edges": [
+          ["Flow_065", "Node_068", "Node_069", ""],
+          ["Flow_066", "Node_069", "Node_070", ""],
+          ["Flow_067", "Node_070", "Node_071", ""],
+          ["Flow_068", "Node_071", "Node_072", ""],
+          ["Flow_069", "Node_072", "Node_073", "No"],
+          ["Flow_070", "Node_073", "Node_074", ""],
+          ["Flow_071", "Node_074", "Node_075", ""],
+          ["Flow_072", "Node_075", "Node_071", "Yes"],
+          ["Flow_073", "Node_075", "Node_076", "No"],
+          [
+            "Flow_074",
+            "Node_076",
+            "Node_069",
+            "Another outcome requires a further review"
+          ],
+          ["Flow_075", "Node_072", "Node_077", "Yes"],
+          ["Flow_076", "Node_077", "Node_078", ""],
+          ["Flow_077", "Node_078", "Node_079", ""],
+          ["Flow_078", "Node_079", "Node_077", "No"],
+          ["Flow_079", "Node_079", "Node_080", "Yes"],
+          ["Flow_080", "Node_080", "Node_081", "Yes"],
+          ["Flow_081", "Node_080", "Node_082", "Alternative outcome"],
+          ["Flow_082", "Node_081", "Node_082", ""],
+          ["Flow_083", "Node_082", "Node_083", ""],
+          ["Flow_084", "Node_083", "Node_069", "Alternative outcome"],
+          ["Flow_085", "Node_083", "Node_084", "Yes"]
+        ]
+      }
+    },
+    {
+      "id": "Node_085",
+      "kind": "SubProcess",
+      "role": "Role 1",
+      "scope": {
+        "roles": ["Role 1", "Role 2"],
+        "nodes": [
+          {
+            "id": "Node_086",
+            "kind": "StartEvent",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_087",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_088",
+            "kind": "SubProcess",
+            "role": "Role 1",
+            "scope": {
+              "roles": ["Role 1", "Role 2"],
+              "nodes": [
+                {
+                  "id": "Node_089",
+                  "kind": "StartEvent",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_090",
+                  "kind": "ExclusiveGateway",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_091",
+                  "kind": "Task",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_092",
+                  "kind": "Task",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_093",
+                  "kind": "Task",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_094",
+                  "kind": "Task",
+                  "role": "Role 2"
+                },
+                {
+                  "id": "Node_095",
+                  "kind": "Task",
+                  "role": "Role 2"
+                },
+                {
+                  "id": "Node_096",
+                  "kind": "ExclusiveGateway",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_097",
+                  "kind": "Task",
+                  "role": "Role 2"
+                },
+                {
+                  "id": "Node_098",
+                  "kind": "Task",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_099",
+                  "kind": "Task",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_100",
+                  "kind": "ExclusiveGateway",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_101",
+                  "kind": "Task",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_102",
+                  "kind": "Task",
+                  "role": "Role 2"
+                },
+                {
+                  "id": "Node_103",
+                  "kind": "Task",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_104",
+                  "kind": "ExclusiveGateway",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_105",
+                  "kind": "EndEvent",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_106",
+                  "kind": "ExclusiveGateway",
+                  "role": "Role 1"
+                },
+                {
+                  "id": "Node_107",
+                  "kind": "ExclusiveGateway",
+                  "role": "Role 1"
+                }
+              ],
+              "edges": [
+                ["Flow_086", "Node_090", "Node_091", "Alternative outcome"],
+                ["Flow_087", "Node_090", "Node_092", "Subpoena"],
+                ["Flow_088", "Node_090", "Node_093", "Alternative outcome"],
+                ["Flow_089", "Node_093", "Node_094", ""],
+                ["Flow_090", "Node_094", "Node_095", ""],
+                ["Flow_091", "Node_091", "Node_095", ""],
+                ["Flow_092", "Node_092", "Node_095", ""],
+                ["Flow_093", "Node_095", "Node_096", ""],
+                ["Flow_094", "Node_096", "Node_097", "No"],
+                ["Flow_095", "Node_098", "Node_095", ""],
+                ["Flow_096", "Node_096", "Node_099", "Yes"],
+                ["Flow_097", "Node_099", "Node_100", ""],
+                ["Flow_098", "Node_100", "Node_101", "No"],
+                ["Flow_099", "Node_101", "Node_099", ""],
+                ["Flow_100", "Node_100", "Node_102", "Yes"],
+                ["Flow_101", "Node_102", "Node_103", ""],
+                ["Flow_102", "Node_103", "Node_104", ""],
+                [
+                  "Flow_103",
+                  "Node_104",
+                  "Node_090",
+                  "Another outcome requires a further review"
+                ],
+                ["Flow_104", "Node_104", "Node_105", "Yes"],
+                ["Flow_105", "Node_089", "Node_106", ""],
+                ["Flow_106", "Node_106", "Node_105", "Alternative outcome"],
+                ["Flow_107", "Node_106", "Node_090", "Yes"],
+                ["Flow_108", "Node_097", "Node_107", ""],
+                ["Flow_109", "Node_107", "Node_098", "Yes"],
+                ["Flow_110", "Node_107", "Node_095", "Alternative outcome"]
+              ]
+            }
+          },
+          {
+            "id": "Node_108",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_109",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_110",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_111",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_112",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_113",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_114",
+            "kind": "EndEvent",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_115",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_116",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_117",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_118",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_119",
+            "kind": "Task",
+            "role": "Role 1"
+          }
+        ],
+        "edges": [
+          ["Flow_111", "Node_086", "Node_087", ""],
+          ["Flow_112", "Node_087", "Node_088", ""],
+          ["Flow_113", "Node_088", "Node_108", ""],
+          ["Flow_114", "Node_108", "Node_109", ""],
+          ["Flow_115", "Node_109", "Node_110", ""],
+          ["Flow_116", "Node_110", "Node_111", ""],
+          ["Flow_117", "Node_111", "Node_112", ""],
+          ["Flow_118", "Node_112", "Node_113", ""],
+          ["Flow_119", "Node_113", "Node_114", "Yes"],
+          ["Flow_120", "Node_113", "Node_115", "No"],
+          ["Flow_121", "Node_115", "Node_116", "Alternative outcome"],
+          ["Flow_122", "Node_115", "Node_119", "Alternative outcome"],
+          [
+            "Flow_123",
+            "Node_115",
+            "Node_087",
+            "Another outcome requires a further review"
+          ],
+          ["Flow_124", "Node_116", "Node_117", ""],
+          ["Flow_125", "Node_117", "Node_118", "Yes"],
+          ["Flow_126", "Node_118", "Node_112", ""],
+          ["Flow_127", "Node_117", "Node_087", "No"],
+          ["Flow_128", "Node_119", "Node_088", ""]
+        ]
+      }
+    },
+    {
+      "id": "Node_120",
+      "kind": "SubProcess",
+      "role": "Role 1",
+      "scope": {
+        "roles": ["Role 1", "Role 2"],
+        "nodes": [
+          {
+            "id": "Node_121",
+            "kind": "StartEvent",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_122",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_123",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_124",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_125",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_126",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_127",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_128",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_129",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_130",
+            "kind": "ExclusiveGateway",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_131",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_132",
+            "kind": "Task",
+            "role": "Role 2"
+          },
+          {
+            "id": "Node_133",
+            "kind": "Task",
+            "role": "Role 1"
+          },
+          {
+            "id": "Node_134",
+            "kind": "EndEvent",
+            "role": "Role 1"
+          }
+        ],
+        "edges": [
+          ["Flow_129", "Node_121", "Node_122", ""],
+          ["Flow_130", "Node_122", "Node_123", ""],
+          ["Flow_131", "Node_123", "Node_124", "Yes"],
+          ["Flow_132", "Node_124", "Node_125", ""],
+          ["Flow_133", "Node_125", "Node_126", ""],
+          ["Flow_134", "Node_126", "Node_127", "No"],
+          ["Flow_135", "Node_127", "Node_124", ""],
+          ["Flow_136", "Node_126", "Node_128", "Yes"],
+          ["Flow_137", "Node_123", "Node_128", "No"],
+          ["Flow_138", "Node_128", "Node_129", ""],
+          ["Flow_139", "Node_129", "Node_130", ""],
+          ["Flow_140", "Node_130", "Node_131", "No"],
+          ["Flow_141", "Node_131", "Node_128", ""],
+          ["Flow_142", "Node_130", "Node_132", "Yes"],
+          ["Flow_143", "Node_132", "Node_133", ""],
+          ["Flow_144", "Node_133", "Node_134", ""]
+        ]
+      }
+    },
+    {
+      "id": "Node_135",
+      "kind": "EndEvent",
+      "role": "Role 1"
+    }
+  ],
+  "edges": [
+    ["Flow_145", "Node_000", "Node_001", ""],
+    ["Flow_146", "Node_001", "Node_014", ""],
+    ["Flow_147", "Node_014", "Node_015", "No"],
+    ["Flow_148", "Node_014", "Node_016", "Yes"],
+    ["Flow_149", "Node_016", "Node_029", ""],
+    ["Flow_150", "Node_029", "Node_030", "Yes"],
+    ["Flow_151", "Node_029", "Node_031", "No"],
+    ["Flow_152", "Node_031", "Node_032", ""],
+    ["Flow_153", "Node_032", "Node_051", ""],
+    ["Flow_154", "Node_051", "Node_067", ""],
+    ["Flow_155", "Node_067", "Node_085", ""],
+    ["Flow_156", "Node_085", "Node_120", ""],
+    ["Flow_157", "Node_030", "Node_120", ""],
+    ["Flow_158", "Node_120", "Node_135", ""]
+  ]
+}
