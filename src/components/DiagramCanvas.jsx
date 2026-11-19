@@ -135,7 +135,7 @@ export const DiagramCanvas = forwardRef(function DiagramCanvas(
             ? { left: outlet.x - e.x, top: outlet.y - e.y }
             : { right: 0, top: e.height / 2 },
           html: button,
-          scale: { min: 1, max: 1 },
+          scale: true,
         });
       }
     };

@@ -284,3 +284,49 @@ test("long revision chains keep their return separate from the forward arrow aft
   await assertReturn();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("insertion handle scales with its task and stays centered while zooming", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/");
+  await ready(page);
+  const id = await page.locator(".inspector .element-id").innerText();
+  const shape = page
+    .locator(`.djs-shape[data-element-id="${id}"] .djs-visual > rect`)
+    .first();
+  const handle = page.getByRole("button", { name: "Insert a task here" });
+  const measure = async () => {
+    const task = await shape.boundingBox(),
+      plus = await handle.boundingBox();
+    expect(
+      Math.abs(plus.x + plus.width / 2 - (task.x + task.width)),
+    ).toBeLessThan(2);
+    expect(
+      Math.abs(plus.y + plus.height / 2 - (task.y + task.height / 2)),
+    ).toBeLessThan(2);
+    return { width: plus.width, ratio: plus.width / task.width };
+  };
+  const initial = await measure();
+  for (let n = 0; n < 3; n++)
+    await page.getByRole("button", { name: "Zoom out", exact: true }).click();
+  await expect
+    .poll(async () => (await handle.boundingBox()).width)
+    .toBeLessThan(initial.width * 0.6);
+  const low = await measure();
+  expect(Math.abs(low.ratio - initial.ratio)).toBeLessThan(0.005);
+  await page.screenshot({
+    path: testInfo.outputPath("scaled-plus-zoomed-out.png"),
+  });
+  for (let n = 0; n < 4; n++)
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect
+    .poll(async () => (await handle.boundingBox()).width)
+    .toBeGreaterThan(initial.width * 1.1);
+  const high = await measure();
+  expect(Math.abs(high.ratio - initial.ratio)).toBeLessThan(0.005);
+  for (let n = 0; n < 4; n++)
+    await page.getByRole("button", { name: "Zoom out", exact: true }).click();
+  await handle.click();
+  await ready(page, 8);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
