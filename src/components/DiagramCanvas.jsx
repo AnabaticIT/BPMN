@@ -125,8 +125,15 @@ export const DiagramCanvas = forwardRef(function DiagramCanvas(
           event.stopPropagation();
           onAdd(selectedId);
         };
+        const outgoing = e.outgoing?.find(
+          (connection) =>
+            connection.businessObject?.$type === "bpmn:SequenceFlow",
+        );
+        const outlet = outgoing?.waypoints?.[0];
         overlays.add(e, "insert-step", {
-          position: { right: 0, top: e.height / 2 },
+          position: outlet
+            ? { left: outlet.x - e.x, top: outlet.y - e.y }
+            : { right: 0, top: e.height / 2 },
           html: button,
           scale: { min: 1, max: 1 },
         });

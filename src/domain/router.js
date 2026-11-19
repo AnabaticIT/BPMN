@@ -52,7 +52,12 @@ export function compact(points) {
   }
   return out;
 }
-export function makeRouter(obstacles, bounds) {
+export function makeRouter(
+  obstacles,
+  bounds,
+  plannedEdges = [],
+  existingRoutes = [],
+) {
   const blocked = new Set(),
     used = new Map();
   const snap = (value) => Math.round(value / GRID);
@@ -74,19 +79,19 @@ export function makeRouter(obstacles, bounds) {
     minY = Math.floor(bounds.y / GRID),
     maxX = Math.ceil((bounds.x + bounds.width) / GRID),
     maxY = Math.ceil((bounds.y + bounds.height) / GRID);
-  return function route(source, target) {
+  const vectors = [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ];
+  const port = (r, side) => ({
+    x: r.x + (side === 0 ? r.width : side === 2 ? 0 : r.width / 2),
+    y: r.y + (side === 1 ? r.height : side === 3 ? 0 : r.height / 2),
+  });
+  function preferred(source, target) {
     const boundary = source.element?.$type === "bpmn:BoundaryEvent";
     const backward = target.x + target.width / 2 < source.x + source.width / 2;
-    const vectors = [
-      [1, 0],
-      [0, 1],
-      [-1, 0],
-      [0, -1],
-    ];
-    const port = (r, side) => ({
-      x: r.x + (side === 0 ? r.width : side === 2 ? 0 : r.width / 2),
-      y: r.y + (side === 1 ? r.height : side === 3 ? 0 : r.height / 2),
-    });
     let sourceSide = boundary ? 1 : backward ? 2 : 0;
     let targetSide = backward ? 0 : 2;
     if (
@@ -129,6 +134,9 @@ export function makeRouter(obstacles, bounds) {
       )
         sourceSide = 3;
     }
+    return [sourceSide, targetSide];
+  }
+  function attempt(source, target, sourceSide, targetSide) {
     const ports = [port(source, sourceSide), port(target, targetSide)];
     const start = {
       x: snap(ports[0].x) + vectors[sourceSide][0] * 3,
@@ -157,7 +165,14 @@ export function makeRouter(obstacles, bounds) {
       if (
         cells.every(
           (key, i) =>
-            !blocked.has(key) && (i === 0 || i === length || !used.has(key)),
+            !blocked.has(key) &&
+            ![...(stubOwners.get(key) || [])].some(
+              (owner) => owner !== source && owner !== target,
+            ) &&
+            !travel.has(
+              `${start.x + dx * i},${start.y + dy * i},${(sourceSide + 2) % 4}`,
+            ) &&
+            (i === 0 || i === length || !used.has(key)),
         )
       ) {
         cells.forEach((key) => used.set(key, (used.get(key) || 0) + 1));
@@ -191,7 +206,17 @@ export function makeRouter(obstacles, bounds) {
           y = n.y + dirs[dir][1],
           pk = pointKey(x, y),
           key = `${pk},${dir}`;
-        if (x < minX || y < minY || x > maxX || y > maxY || blocked.has(pk))
+        if (
+          x < minX ||
+          y < minY ||
+          x > maxX ||
+          y > maxY ||
+          blocked.has(pk) ||
+          [...(stubOwners.get(pk) || [])].some(
+            (owner) => owner !== source && owner !== target,
+          ) ||
+          travel.has(`${x},${y},${(dir + 2) % 4}`)
+        )
           continue;
         const g = n.g + 1 + (dir !== n.dir ? 3 : 0) + (used.get(pk) || 0) * 3;
         if ((costs.get(key) ?? Infinity) <= g) continue;
@@ -211,5 +236,176 @@ export function makeRouter(obstacles, bounds) {
       used.set(key, (used.get(key) || 0) + 1);
     }
     return compact([ports[0], ...path.reverse(), ports[1]]);
+  }
+  const claims = new Map(),
+    plans = new Map(),
+    incidences = new Map(),
+    travel = new Set();
+  const claim = (node) => {
+    if (!claims.has(node))
+      claims.set(node, { incoming: new Set(), outgoing: new Set() });
+    return claims.get(node);
+  };
+  function clear(node, side, outgoing) {
+    if (outgoing && node.element?.$type === "bpmn:BoundaryEvent" && side !== 1)
+      return false;
+    const p = port(node, side),
+      [dx, dy] = vectors[side];
+    return [2, 3].every((n) => {
+      const x = snap(p.x) + dx * n,
+        y = snap(p.y) + dy * n;
+      return (
+        x >= minX &&
+        x <= maxX &&
+        y >= minY &&
+        y <= maxY &&
+        !blocked.has(pointKey(x, y))
+      );
+    });
+  }
+  for (const edge of existingRoutes) {
+    for (const [node, p, outgoing] of [
+      [edge.source, edge.points[0], true],
+      [edge.target, edge.points.at(-1), false],
+    ]) {
+      const side = [0, 1, 2, 3].find((side) => {
+        const q = port(node, side);
+        return q.x === p.x && q.y === p.y;
+      });
+      if (side !== undefined)
+        claim(node)[outgoing ? "outgoing" : "incoming"].add(side);
+    }
+    remember(edge.points, true);
+  }
+  const sideCost = (side, preferred) =>
+    side === preferred ? 0 : side === (preferred + 2) % 4 ? 80 : 40;
+  // Allocate face roles for all incident flows before routing. This prevents an
+  // early return from taking the only face needed by the main forward flow.
+  for (const edge of plannedEdges) {
+    const sides = preferred(edge.source, edge.target),
+      weight = edge.returning ? 1 : 4;
+    for (const [node, outgoing, side] of [
+      [edge.source, true, sides[0]],
+      [edge.target, false, sides[1]],
+    ]) {
+      if (!incidences.has(node)) incidences.set(node, []);
+      incidences.get(node).push({ outgoing, side, weight });
+    }
+  }
+  for (const [node, incident] of incidences) {
+    let best,
+      bestCost = Infinity;
+    for (let mask = 0; mask < 16; mask++) {
+      const fixed = claim(node);
+      if (
+        [...fixed.outgoing].some((side) => !(mask & (1 << side))) ||
+        [...fixed.incoming].some((side) => mask & (1 << side))
+      )
+        continue;
+      let cost = 0;
+      for (const item of incident) {
+        const choices = [0, 1, 2, 3].filter(
+          (side) =>
+            Boolean(mask & (1 << side)) === item.outgoing &&
+            clear(node, side, item.outgoing),
+        );
+        cost += choices.length
+          ? Math.min(...choices.map((side) => sideCost(side, item.side))) *
+            item.weight
+          : Infinity;
+      }
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = mask;
+      }
+    }
+    if (best !== undefined) plans.set(node, best);
+  }
+  // Keep future endpoint approaches clear of unrelated connections, even if
+  // those connections are routed first in the imported XML.
+  const stubOwners = new Map();
+  for (const node of incidences.keys())
+    for (let side = 0; side < 4; side++) {
+      if (!clear(node, side, false)) continue;
+      const p = port(node, side),
+        [dx, dy] = vectors[side];
+      for (const n of [2, 3]) {
+        const key = pointKey(snap(p.x) + dx * n, snap(p.y) + dy * n);
+        if (!stubOwners.has(key)) stubOwners.set(key, new Set());
+        stubOwners.get(key).add(node);
+      }
+    }
+  function stubConflict(node, side, outgoing) {
+    const p = port(node, side),
+      [dx, dy] = vectors[side];
+    let x = snap(p.x) + (outgoing ? 0 : dx * 3),
+      y = snap(p.y) + (outgoing ? 0 : dy * 3);
+    const dir = outgoing ? side : (side + 2) % 4;
+    for (let n = 0; n < 3; n++) {
+      const nx = x + vectors[dir][0],
+        ny = y + vectors[dir][1];
+      if (travel.has(`${nx},${ny},${(dir + 2) % 4}`)) return true;
+      x = nx;
+      y = ny;
+    }
+    return false;
+  }
+  function remember(points, seed = false) {
+    for (let i = 1; i < points.length; i++) {
+      let x = snap(points[i - 1].x),
+        y = snap(points[i - 1].y);
+      const tx = snap(points[i].x),
+        ty = snap(points[i].y);
+      if (x !== tx && y !== ty)
+        throw new Error("Only orthogonal connections may be reserved.");
+      const dir = tx > x ? 0 : ty > y ? 1 : tx < x ? 2 : 3;
+      while (x !== tx || y !== ty) {
+        travel.add(`${x},${y},${dir}`);
+        if (seed) used.set(pointKey(x, y), (used.get(pointKey(x, y)) || 0) + 1);
+        x += vectors[dir][0];
+        y += vectors[dir][1];
+      }
+    }
+  }
+  return function route(source, target) {
+    const primary = preferred(source, target),
+      candidates = [];
+    for (let a = 0; a < 4; a++)
+      for (let b = 0; b < 4; b++) {
+        if (!clear(source, a, true) || !clear(target, b, false)) continue;
+        if (plans.has(source) && !(plans.get(source) & (1 << a))) continue;
+        if (plans.has(target) && plans.get(target) & (1 << b)) continue;
+        if (claim(source).incoming.has(a) || claim(target).outgoing.has(b))
+          continue;
+        const p = port(source, a),
+          q = port(target, b);
+        candidates.push({
+          a,
+          b,
+          cost:
+            sideCost(a, primary[0]) +
+            sideCost(b, primary[1]) +
+            (Math.abs(p.x - q.x) + Math.abs(p.y - q.y)) / 1000,
+        });
+      }
+    candidates.sort((a, b) => a.cost - b.cost);
+    for (const c of candidates) {
+      if (stubConflict(source, c.a, true) || stubConflict(target, c.b, false))
+        continue;
+      try {
+        const points = attempt(source, target, c.a, c.b);
+        claim(source).outgoing.add(c.a);
+        claim(target).incoming.add(c.b);
+        remember(points);
+        return points;
+      } catch (error) {
+        if (error.code !== "LAYOUT_SPACE") throw error;
+      }
+    }
+    const error = new Error(
+      "Automatic routing needs more space for distinct incoming and outgoing faces.",
+    );
+    error.code = "LAYOUT_SPACE";
+    throw error;
   };
 }

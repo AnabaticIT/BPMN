@@ -58,3 +58,13 @@ Simple return chains are inverted only in the temporary ranking graph, positioni
 Connections attach at side midpoints. Aligned forward steps use a single straight segment when unobstructed. Simple gateway → revision task → earlier task loops can share a layout rank across different lanes: the revision task is placed above/below its target, the branch enters the revision task from the appropriate horizontal side, and the return uses centered bottom/top ports when clear. Same-lane chains keep separate ranks, and lane packing and obstacle checks remain active. No BPMN sequence-flow direction is reversed by this geometry policy.
 
 BPMN 2.0 section 7.5 permits incoming and outgoing flows on any side of a flow object; centered ports and compact returns are readability policies, not extra BPMN semantic restrictions. See the [OMG specification](https://www.omg.org/spec/BPMN/2.0/PDF/).
+
+### Joint endpoint allocation for longer loops
+
+Routing now allocates incoming and outgoing face roles from all incident edges before drawing a scope. Forward-flow preferences carry more weight than return preferences, and an object's incoming and outgoing arrows cannot claim the same midpoint. Short endpoint corridors are reserved ahead of time so an unrelated earlier-routed wire cannot occupy a later arrow's approach. A* prohibits travel over an existing segment in the opposing direction and tries alternative centered faces when an approach is obstructed. Cross-pool message routing honors already routed sequence-flow faces and segments.
+
+Return placement aligns the final task of a linear return chain with its earlier-work target across lanes, rather than requiring a single task immediately after a gateway. Other tasks in the chain retain their ranks and are packed without overlap. Same-lane chains remain distinct objects. Graph traversal begins at start/source nodes so imported XML element order does not determine which route is recognized as returning. Semantic source/target references remain unchanged.
+
+Regression coverage includes the reported two-forward-task/one-extra-return-task edit sequence, longer chains across all three lanes, reversed XML order, independent return branches, endpoint centers, orthogonality, body clearance, opposing-segment overlap, and editing/reloading through the browser. These checks cover those patterns; they do not assert an aesthetic optimum for every arbitrary graph.
+
+The blue insertion handle follows the selected step’s actual outgoing sequence-flow waypoint instead of always occupying its right-hand face. The browser regression checks its bottom-center position on a vertical return.

@@ -41,6 +41,9 @@ export function returnChainEdges(nodes, edges) {
     }
     state.set(id, 2);
   }
-  for (const n of nodes) if (!state.has(n.id)) visit(n.id);
+  const priority = (n) =>
+    n.$type === "bpmn:StartEvent" ? 0 : incoming(n.id).length === 0 ? 1 : 2;
+  for (const n of nodes.toSorted((a, b) => priority(a) - priority(b)))
+    if (!state.has(n.id)) visit(n.id);
   return reversed;
 }

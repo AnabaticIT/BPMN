@@ -78,7 +78,7 @@ function layoutAtDensity(definitions, density) {
       } else sizes.set(node.id, dimensions(node));
     }
     const returns = returnChainEdges(nodes, edges);
-    // Co-rank simple cross-lane return tasks with their earlier work. This
+    // Co-rank the terminal task of cross-lane return chains with earlier work. This
     // changes drawing geometry only; BPMN direction and references stay intact.
     const anchors = new Map();
     const lanesForRanking = allLanes(scope).filter(
@@ -94,8 +94,8 @@ function layoutAtDensity(definitions, density) {
       if (
         !returns.has(before.id) ||
         !returns.has(after.id) ||
-        !is(before.sourceRef, "Gateway") ||
-        !is(after.targetRef, "Task")
+        !is(after.targetRef, "FlowNode") ||
+        (after.targetRef.outgoing || []).every((e) => returns.has(e.id))
       )
         continue;
       const ownLane = lanesForRanking.find((l) =>
@@ -313,14 +313,28 @@ function layoutAtDensity(definitions, density) {
         localLabels.push(label);
         r.label = label;
       }
-    const route = makeRouter([...localShapes, ...localLabels], {
-      x: asPool ? 75 : 20,
-      y: 20,
-      width: width - (asPool ? 100 : 40),
-      height: height - 40,
-    });
     const byId = new Map(localShapes.map((s) => [s.element.id, s]));
-    for (const edge of edges) {
+    const orderedEdges = edges.toSorted(
+      (a, b) => Number(returns.has(a.id)) - Number(returns.has(b.id)),
+    );
+    const plannedEdges = orderedEdges.map((e) => ({
+      source: byId.get(e.sourceRef?.id),
+      target: byId.get(e.targetRef?.id),
+      returning: returns.has(e.id),
+    }));
+    if (plannedEdges.some((e) => !e.source || !e.target))
+      throw new Error("A connection points outside its process scope.");
+    const route = makeRouter(
+      [...localShapes, ...localLabels],
+      {
+        x: asPool ? 75 : 20,
+        y: 20,
+        width: width - (asPool ? 100 : 40),
+        height: height - 40,
+      },
+      plannedEdges,
+    );
+    for (const edge of orderedEdges) {
       const source = byId.get(edge.sourceRef?.id),
         target = byId.get(edge.targetRef?.id);
       if (!source || !target)
@@ -468,12 +482,26 @@ function layoutAtDensity(definitions, density) {
   );
   if (c?.messageFlows?.length) {
     const right = Math.max(...shapes.map((s) => s.x + s.width)) + 300;
-    const route = makeRouter(allObstacles, {
-      x: 10,
-      y: 10,
-      width: right,
-      height: y,
-    });
+    const shapeFor = (element) => shapes.find((s) => s.element === element);
+    const messageEdges = c.messageFlows.map((e) => ({
+      source: shapeFor(e.sourceRef),
+      target: shapeFor(e.targetRef),
+    }));
+    if (messageEdges.some((e) => !e.source || !e.target))
+      throw new Error(
+        "A message flow has an unresolved participant or element.",
+      );
+    const existingRoutes = connections.map((e) => ({
+      source: shapeFor(e.element.sourceRef),
+      target: shapeFor(e.element.targetRef),
+      points: e.points,
+    }));
+    const route = makeRouter(
+      allObstacles,
+      { x: 10, y: 10, width: right, height: y },
+      messageEdges,
+      existingRoutes,
+    );
     for (const edge of c.messageFlows) {
       const source = shapes.find((s) => s.element === edge.sourceRef),
         target = shapes.find((s) => s.element === edge.targetRef);

@@ -188,3 +188,100 @@ test("validation errors are navigable and block validated export while preservin
   await page.getByRole("button", { name: /Draft BPMN/ }).click();
   expect((await event).suggestedFilename()).toContain("-draft.bpmn");
 });
+
+test("long revision chains keep their return separate from the forward arrow after edits and reload", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/");
+  await ready(page);
+  const review = await page.locator(".inspector .element-id").innerText();
+  await page
+    .getByRole("button", { name: "Add next step", exact: true })
+    .click();
+  await ready(page, 8);
+  await page
+    .getByRole("button", { name: "Add next step", exact: true })
+    .click();
+  await ready(page, 9);
+  await page
+    .locator(
+      '.djs-shape[data-element-id^="UserTask_"]:not([data-element-id$="_label"])',
+    )
+    .filter({ hasText: "Revise request" })
+    .locator(".djs-hit")
+    .click();
+  await page
+    .getByRole("button", { name: "Add next step", exact: true })
+    .click();
+  await ready(page, 10);
+  const assertReturn = async () => {
+    const result = await page.evaluate((review) => {
+      const library = JSON.parse(localStorage.getItem("bpmn-studio:v1"));
+      const xml = new DOMParser().parseFromString(
+        library.documents.find((d) => d.id === library.active).xml,
+        "application/xml",
+      );
+      const shapes = [...xml.getElementsByTagNameNS("*", "BPMNShape")];
+      const shape = shapes.find(
+        (e) => e.getAttribute("bpmnElement") === review,
+      );
+      const bounds = shape.getElementsByTagNameNS("*", "Bounds")[0];
+      const top = {
+        x:
+          Number(bounds.getAttribute("x")) +
+          Number(bounds.getAttribute("width")) / 2,
+        y: Number(bounds.getAttribute("y")),
+      };
+      const flows = [...xml.getElementsByTagNameNS("*", "sequenceFlow")].filter(
+        (e) => e.getAttribute("targetRef") === review,
+      );
+      const points = flows
+        .map((flow) =>
+          [...xml.getElementsByTagNameNS("*", "BPMNEdge")].find(
+            (e) => e.getAttribute("bpmnElement") === flow.id,
+          ),
+        )
+        .map((e) =>
+          [...e.getElementsByTagNameNS("*", "waypoint")].map((p) => ({
+            x: Number(p.getAttribute("x")),
+            y: Number(p.getAttribute("y")),
+          })),
+        );
+      return { top, points };
+    }, review);
+    expect(
+      result.points.some(
+        (points) =>
+          points.length === 2 &&
+          points[1].x === result.top.x &&
+          points[1].y === result.top.y &&
+          points[0].x === result.top.x,
+      ),
+    ).toBe(true);
+  };
+  await assertReturn();
+  const terminal = await page.locator(".inspector .element-id").innerText();
+  const taskBox = await page
+    .locator(`.djs-shape[data-element-id="${terminal}"] .djs-visual > rect`)
+    .first()
+    .boundingBox();
+  const handle = await page
+    .getByRole("button", { name: "Insert a task here" })
+    .boundingBox();
+  expect(
+    Math.abs(handle.x + handle.width / 2 - (taskBox.x + taskBox.width / 2)),
+  ).toBeLessThan(3);
+  expect(
+    Math.abs(handle.y + handle.height / 2 - (taskBox.y + taskBox.height)),
+  ).toBeLessThan(3);
+  await page.screenshot({ path: testInfo.outputPath("long-return-chain.png") });
+  await page
+    .getByRole("button", { name: "Add next step", exact: true })
+    .click();
+  await ready(page, 11);
+  await assertReturn();
+  await page.reload();
+  await ready(page, 11);
+  await assertReturn();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
