@@ -18,7 +18,15 @@ npm run build
 npm run preview
 ```
 
-Hosting is not configured by this initial implementation.
+## GitHub Pages hosting
+
+The workflow in `.github/workflows/pages.yml` tests and builds the app on pushes to `main`, then deploys `dist` to GitHub Pages. It can also be run manually from the Actions tab. The Pages build sets `VITE_BASE_PATH=/bpmn/`; local development continues to use `/`.
+
+To activate it, open repository **Settings → Pages → Build and deployment → Source → GitHub Actions**, then run **Actions → Deploy BPMN Studio to GitHub Pages → Run workflow** if the initial push ran before Pages was enabled. The expected URL after successful deployment is `https://anabaticit.github.io/bpmn/`.
+
+This private repository requires a GitHub plan that supports Pages for private repositories. Site availability is controlled through GitHub's Pages settings; the source repository does not need to be made public. The editor still stores each visitor's diagrams locally in their browser.
+
+Reference: [Vite's GitHub Pages deployment guide](https://vite.dev/guide/static-deploy.html#github-pages).
 
 ## Model a process
 
