@@ -52,3 +52,9 @@ Add the element's profile, contextual creation/connection rules, mutation/refere
 Shape centers are aligned on the 10-unit grid independently of their dimensions. Clear horizontal and vertical connections stay straight. Routing selects entry/exit sides from the actual direction of travel and preserves the arrow approach direction.
 
 Simple return chains are inverted only in the temporary ranking graph, positioning their steps between a split and the earlier step they return to. Their BPMN source/target references, lane assignments, conditions and execution order are untouched. Return steps can therefore receive arrows on their right and send them from their left. Branches with ambiguous joins retain general graph ranking and obstacle routing. Regression tests cover mixed-size alignment, straight vertical routes, backward ports and reference preservation.
+
+### Centered connections and compact return paths
+
+Connections attach at side midpoints. Aligned forward steps use a single straight segment when unobstructed. Simple gateway → revision task → earlier task loops can share a layout rank across different lanes: the revision task is placed above/below its target, the branch enters the revision task from the appropriate horizontal side, and the return uses centered bottom/top ports when clear. Same-lane chains keep separate ranks, and lane packing and obstacle checks remain active. No BPMN sequence-flow direction is reversed by this geometry policy.
+
+BPMN 2.0 section 7.5 permits incoming and outgoing flows on any side of a flow object; centered ports and compact returns are readability policies, not extra BPMN semantic restrictions. See the [OMG specification](https://www.omg.org/spec/BPMN/2.0/PDF/).

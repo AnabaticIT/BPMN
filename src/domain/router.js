@@ -114,8 +114,8 @@ export function makeRouter(obstacles, bounds) {
       }
     }
     // A returning branch leaves the top of its gateway, away from the
-    // forward incoming line on the left. Task return entries use a separate
-    // point on the same face, so incoming and outgoing stubs never coincide.
+    // forward incoming line on the left. Task return entries stay at the
+    // face center; orthogonal routing handles separation in the canvas.
     if (
       source.element?.$type?.endsWith("Gateway") &&
       target.y + target.height / 2 < source.y &&
@@ -130,13 +130,6 @@ export function makeRouter(obstacles, bounds) {
         sourceSide = 3;
     }
     const ports = [port(source, sourceSide), port(target, targetSide)];
-    if (
-      (targetSide === 0 || targetSide === 2) &&
-      target.element?.$type?.endsWith("Task") &&
-      Math.abs(source.y + source.height / 2 - ports[1].y) > target.height / 2
-    ) {
-      ports[1].y += source.y + source.height / 2 < ports[1].y ? -20 : 20;
-    }
     const start = {
       x: snap(ports[0].x) + vectors[sourceSide][0] * 3,
       y: snap(ports[0].y) + vectors[sourceSide][1] * 3,

@@ -77,6 +77,38 @@ function layoutAtDensity(definitions, density) {
         ]);
       } else sizes.set(node.id, dimensions(node));
     }
+    const returns = returnChainEdges(nodes, edges);
+    // Co-rank simple cross-lane return tasks with their earlier work. This
+    // changes drawing geometry only; BPMN direction and references stay intact.
+    const anchors = new Map();
+    const lanesForRanking = allLanes(scope).filter(
+      (l) => !l.childLaneSet?.lanes?.length,
+    );
+    for (const node of nodes) {
+      const incoming = edges.filter((e) => e.targetRef === node);
+      const outgoing = edges.filter((e) => e.sourceRef === node);
+      if (!is(node, "Task") || incoming.length !== 1 || outgoing.length !== 1)
+        continue;
+      const before = incoming[0],
+        after = outgoing[0];
+      if (
+        !returns.has(before.id) ||
+        !returns.has(after.id) ||
+        !is(before.sourceRef, "Gateway") ||
+        !is(after.targetRef, "Task")
+      )
+        continue;
+      const ownLane = lanesForRanking.find((l) =>
+        l.flowNodeRef?.includes(node),
+      );
+      const targetLane = lanesForRanking.find((l) =>
+        l.flowNodeRef?.includes(after.targetRef),
+      );
+      if (ownLane && targetLane && ownLane !== targetLane)
+        anchors.set(node.id, after.targetRef.id);
+    }
+    const rankId = (id) => anchors.get(id) || id;
+    const rankNode = (node) => g.node(rankId(node.id));
     const g = new dagre.graphlib.Graph({ multigraph: true });
     g.setGraph({
       rankdir: "LR",
@@ -90,19 +122,24 @@ function layoutAtDensity(definitions, density) {
     for (const n of nodes) {
       const [width, height] = sizes.get(n.id);
       const [lw, lh] = externalLabel(n) ? labelDimensions(n.name) : [0, 0];
-      g.setNode(n.id, {
+      const key = rankId(n.id),
+        previous = g.node(key);
+      g.setNode(key, {
         width:
-          Math.max(width, lw) +
+          Math.max(width, lw, previous?.width || 0) +
           (boundaries.some((b) => b.attachedToRef === n) ? 160 : 0),
-        height: height + lh + 20,
+        height: Math.max(height + lh + 20, previous?.height || 0),
       });
     }
-    const returns = returnChainEdges(nodes, edges);
     for (const e of edges)
-      if (g.hasNode(e.sourceRef?.id) && g.hasNode(e.targetRef?.id))
+      if (
+        g.hasNode(rankId(e.sourceRef?.id)) &&
+        g.hasNode(rankId(e.targetRef?.id)) &&
+        rankId(e.sourceRef.id) !== rankId(e.targetRef.id)
+      )
         g.setEdge(
-          returns.has(e.id) ? e.targetRef.id : e.sourceRef.id,
-          returns.has(e.id) ? e.sourceRef.id : e.targetRef.id,
+          rankId(returns.has(e.id) ? e.targetRef.id : e.sourceRef.id),
+          rankId(returns.has(e.id) ? e.sourceRef.id : e.targetRef.id),
           {},
           e.id,
         );
@@ -150,11 +187,11 @@ function layoutAtDensity(definitions, density) {
       const tracks = [];
       for (const node of members.toSorted(
         (a, b) =>
-          g.node(a.id).y - g.node(b.id).y || g.node(a.id).x - g.node(b.id).x,
+          rankNode(a).y - rankNode(b).y || rankNode(a).x - rankNode(b).x,
       )) {
         const [width, height, nested] = sizes.get(node.id);
         const x =
-          Math.round((leftPadding + g.node(node.id).x) / 10) * 10 - width / 2;
+          Math.round((leftPadding + rankNode(node).x) / 10) * 10 - width / 2;
         let track = tracks.findIndex(
           (t) =>
             !t.nodes.some(
