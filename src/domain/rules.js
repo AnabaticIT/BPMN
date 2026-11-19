@@ -45,6 +45,13 @@ export const PROFILES = {
     outgoing: true,
     size: [140, 80],
   },
+  CallActivity: {
+    label: "Call activity",
+    shape: "task",
+    incoming: true,
+    outgoing: true,
+    size: [180, 100],
+  },
   SubProcess: {
     label: "Subprocess",
     shape: "subprocess",

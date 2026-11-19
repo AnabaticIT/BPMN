@@ -309,9 +309,12 @@ export function makeRouter(
             Boolean(mask & (1 << side)) === item.outgoing &&
             clear(node, side, item.outgoing),
         );
+        // On equal direction costs, retain more usable faces for branches.
+        // Reserving a single exit can trap a later return beside an earlier one.
         cost += choices.length
           ? Math.min(...choices.map((side) => sideCost(side, item.side))) *
-            item.weight
+              item.weight +
+            1 / choices.length
           : Infinity;
       }
       if (cost < bestCost) {
@@ -403,7 +406,7 @@ export function makeRouter(
       }
     }
     const error = new Error(
-      "Automatic routing needs more space for distinct incoming and outgoing faces.",
+      `Automatic routing needs more space for distinct incoming and outgoing faces between ${source.element?.name || source.element?.id} and ${target.element?.name || target.element?.id}.`,
     );
     error.code = "LAYOUT_SPACE";
     throw error;

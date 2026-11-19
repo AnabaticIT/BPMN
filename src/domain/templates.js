@@ -1,4 +1,5 @@
 import { create, addFlow, assignLane, serialize } from "./model";
+import { familyLawTemplate } from "./family-law";
 
 export function newDefinitions(name = "Untitled process") {
   const d = create("Definitions", {
@@ -31,6 +32,9 @@ export function addLane(scope, name) {
   return lane;
 }
 export async function template(name = "Purchase approval") {
+  if (/^B0[0-8]$/.test(name)) {
+    return familyLawTemplate(name);
+  }
   const { d, process, pool } = newDefinitions(name);
   const lane = addLane(
     process,

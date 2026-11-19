@@ -1,5 +1,6 @@
 import { FilePlus2, Folder, X, ArrowUpRight, CircleHelp } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { familyLawTemplates } from "../domain/family-law";
 export function Dialog({ title, onClose, children }) {
   const root = useRef(null);
   useEffect(() => {
@@ -110,6 +111,25 @@ export function NewDialog({ onCreate, onClose }) {
         </span>
         <ArrowUpRight size={18} />
       </button>
+      <h3>Family law workflows</h3>
+      <p className="dialog-description">
+        Australian family law process drafts for solicitor review. Each workflow
+        opens as a separate editable diagram.
+      </p>
+      {familyLawTemplates.map((item) => (
+        <button
+          className="template-option"
+          key={item.id}
+          onClick={() => onCreate(item.id)}
+        >
+          <Folder size={24} />
+          <span>
+            <strong>{item.title}</strong>
+            <small>{item.purpose}</small>
+          </span>
+          <ArrowUpRight size={18} />
+        </button>
+      ))}
     </Dialog>
   );
 }

@@ -30,6 +30,8 @@ Reference: [Vite's GitHub Pages deployment guide](https://vite.dev/guide/static-
 
 ## Model a process
 
+Nine Australian family law workflows are available under **New diagram → Family law workflows**. Each opens as a separate editable diagram with automatic layout and swimlanes. The [BPMN files and process notes](examples/family-law/README.md) cover enquiry through filing, service, disclosure, court events and closure.
+
 1. Start with the purchase-approval example or choose **New diagram → Blank process**.
 2. Select a step, then choose a palette element or use its blue **+**. Selecting a sequence flow inserts the new step into that connection. Selecting an end event inserts a step before it.
 3. Select a gateway and choose **Add branch**. Edit branch conditions or the default branch through the connection's properties.

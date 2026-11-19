@@ -1,0 +1,2111 @@
+[
+  {
+    "id": "B00",
+    "title": "00. Family law matter: business process",
+    "purpose": "Firm-side view of an ordinary Australian FCFCOA parenting/property matter. The client may engage the firm after proceedings have started. Urgent applications can require an accelerated route.",
+    "nodes": [
+      {
+        "id": "start",
+        "kind": "startEvent",
+        "text": "Enquiry received",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "intake",
+        "kind": "callActivity",
+        "text": "Assess enquiry and obtain instructions",
+        "owner": "Solicitor",
+        "state": "",
+        "call": "B01",
+        "evidence": ""
+      },
+      {
+        "id": "act",
+        "kind": "exclusiveGateway",
+        "text": "Firm engaged and able to act?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "decline",
+        "kind": "endEvent",
+        "text": "Enquiry concluded",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "pre",
+        "kind": "callActivity",
+        "text": "Complete applicable pre-action work",
+        "owner": "Solicitor",
+        "state": "",
+        "call": "B02",
+        "evidence": ""
+      },
+      {
+        "id": "settled",
+        "kind": "exclusiveGateway",
+        "text": "Agreement reached?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "consent",
+        "kind": "task",
+        "text": "Advise on settlement and prepare agreed terms",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "proceed",
+        "kind": "task",
+        "text": "Obtain instructions to commence or respond to proceedings",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "docs",
+        "kind": "callActivity",
+        "text": "Prepare application or response and supporting documents",
+        "owner": "Solicitor",
+        "state": "",
+        "call": "B03",
+        "evidence": ""
+      },
+      {
+        "id": "file",
+        "kind": "callActivity",
+        "text": "File required documents",
+        "owner": "Legal support",
+        "state": "",
+        "call": "B04",
+        "evidence": ""
+      },
+      {
+        "id": "serve",
+        "kind": "callActivity",
+        "text": "Serve documents and establish proof",
+        "owner": "Legal support",
+        "state": "",
+        "call": "B05",
+        "evidence": ""
+      },
+      {
+        "id": "court",
+        "kind": "callActivity",
+        "text": "Progress court proceedings and resolution",
+        "owner": "Solicitor",
+        "state": "",
+        "call": "B07",
+        "evidence": ""
+      },
+      {
+        "id": "finish",
+        "kind": "callActivity",
+        "text": "Implement agreement or final orders and close file",
+        "owner": "Solicitor",
+        "state": "",
+        "call": "B08",
+        "evidence": ""
+      },
+      {
+        "id": "end",
+        "kind": "endEvent",
+        "text": "Retainer concluded",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      }
+    ],
+    "edges": [
+      {
+        "source": "start",
+        "target": "intake",
+        "label": ""
+      },
+      {
+        "source": "intake",
+        "target": "act",
+        "label": ""
+      },
+      {
+        "source": "act",
+        "target": "decline",
+        "label": "No"
+      },
+      {
+        "source": "act",
+        "target": "pre",
+        "label": "Yes"
+      },
+      {
+        "source": "pre",
+        "target": "settled",
+        "label": ""
+      },
+      {
+        "source": "settled",
+        "target": "consent",
+        "label": "Yes"
+      },
+      {
+        "source": "settled",
+        "target": "proceed",
+        "label": "No"
+      },
+      {
+        "source": "proceed",
+        "target": "docs",
+        "label": ""
+      },
+      {
+        "source": "docs",
+        "target": "file",
+        "label": ""
+      },
+      {
+        "source": "file",
+        "target": "serve",
+        "label": ""
+      },
+      {
+        "source": "serve",
+        "target": "court",
+        "label": ""
+      },
+      {
+        "source": "court",
+        "target": "finish",
+        "label": ""
+      },
+      {
+        "source": "consent",
+        "target": "finish",
+        "label": ""
+      },
+      {
+        "source": "finish",
+        "target": "end",
+        "label": ""
+      }
+    ],
+    "rules": []
+  },
+  {
+    "id": "B01",
+    "title": "01. Enquiry, engagement and instructions",
+    "purpose": "Engagement and initial legal assessment. Urgent work remains subject to authority and applicable obligations.",
+    "nodes": [
+      {
+        "id": "start",
+        "kind": "startEvent",
+        "text": "Enquiry received",
+        "owner": "Legal support",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "conflict",
+        "kind": "task",
+        "text": "Check conflicts, identity, parties and existing proceedings",
+        "owner": "Legal support",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "able",
+        "kind": "exclusiveGateway",
+        "text": "Can the firm accept instructions?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "decline",
+        "kind": "task",
+        "text": "Communicate engagement decision",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "exit",
+        "kind": "endEvent",
+        "text": "Enquiry concluded",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "risk",
+        "kind": "task",
+        "text": "Assess safety, urgency, time limits and existing orders",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "urgent",
+        "kind": "exclusiveGateway",
+        "text": "Immediate action required?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "protect",
+        "kind": "task",
+        "text": "Advise on and take authorised urgent action",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "retainer",
+        "kind": "task",
+        "text": "Explain scope and costs; obtain engagement and instructions",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "papers",
+        "kind": "task",
+        "text": "Obtain orders, correspondence and relevant documents",
+        "owner": "Legal support",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "advice",
+        "kind": "task",
+        "text": "Advise on issues, options and next procedural steps",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "end",
+        "kind": "endEvent",
+        "text": "Instructions established",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      }
+    ],
+    "edges": [
+      {
+        "source": "start",
+        "target": "conflict",
+        "label": ""
+      },
+      {
+        "source": "conflict",
+        "target": "able",
+        "label": ""
+      },
+      {
+        "source": "able",
+        "target": "decline",
+        "label": "No"
+      },
+      {
+        "source": "decline",
+        "target": "exit",
+        "label": ""
+      },
+      {
+        "source": "able",
+        "target": "risk",
+        "label": "Yes"
+      },
+      {
+        "source": "risk",
+        "target": "urgent",
+        "label": ""
+      },
+      {
+        "source": "urgent",
+        "target": "protect",
+        "label": "Yes"
+      },
+      {
+        "source": "urgent",
+        "target": "retainer",
+        "label": "No"
+      },
+      {
+        "source": "protect",
+        "target": "retainer",
+        "label": ""
+      },
+      {
+        "source": "retainer",
+        "target": "papers",
+        "label": ""
+      },
+      {
+        "source": "papers",
+        "target": "advice",
+        "label": ""
+      },
+      {
+        "source": "advice",
+        "target": "end",
+        "label": ""
+      }
+    ],
+    "rules": []
+  },
+  {
+    "id": "B02",
+    "title": "02. Pre-action work and dispute resolution",
+    "purpose": "Requirements differ for parenting and financial cases. A certificate, exemption or pre-action step is included only when applicable.",
+    "nodes": [
+      {
+        "id": "start",
+        "kind": "startEvent",
+        "text": "Instructions established",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "requirements",
+        "kind": "task",
+        "text": "Identify applicable pre-action, disclosure and dispute-resolution requirements",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "exempt",
+        "kind": "exclusiveGateway",
+        "text": "Urgency or another exemption applies?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "basis",
+        "kind": "task",
+        "text": "Document the applicable exemption and supporting material",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "exchange",
+        "kind": "task",
+        "text": "Exchange required information and proposals",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "resolve",
+        "kind": "task",
+        "text": "Participate in negotiation or applicable dispute resolution",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "agreement",
+        "kind": "exclusiveGateway",
+        "text": "Agreement reached?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "terms",
+        "kind": "task",
+        "text": "Confirm terms, advise client and obtain settlement instructions",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "settled",
+        "kind": "endEvent",
+        "text": "Proceed to settlement documentation",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "certificate",
+        "kind": "task",
+        "text": "Obtain required certificate or evidence of compliance where applicable",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "litigate",
+        "kind": "task",
+        "text": "Advise on proceedings and obtain instructions",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "end",
+        "kind": "endEvent",
+        "text": "Proceed to application or response",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      }
+    ],
+    "edges": [
+      {
+        "source": "start",
+        "target": "requirements",
+        "label": ""
+      },
+      {
+        "source": "requirements",
+        "target": "exempt",
+        "label": ""
+      },
+      {
+        "source": "exempt",
+        "target": "basis",
+        "label": "Yes"
+      },
+      {
+        "source": "basis",
+        "target": "litigate",
+        "label": ""
+      },
+      {
+        "source": "exempt",
+        "target": "exchange",
+        "label": "No"
+      },
+      {
+        "source": "exchange",
+        "target": "resolve",
+        "label": ""
+      },
+      {
+        "source": "resolve",
+        "target": "agreement",
+        "label": ""
+      },
+      {
+        "source": "agreement",
+        "target": "terms",
+        "label": "Yes"
+      },
+      {
+        "source": "terms",
+        "target": "settled",
+        "label": ""
+      },
+      {
+        "source": "agreement",
+        "target": "certificate",
+        "label": "No"
+      },
+      {
+        "source": "certificate",
+        "target": "litigate",
+        "label": ""
+      },
+      {
+        "source": "litigate",
+        "target": "end",
+        "label": ""
+      }
+    ],
+    "rules": []
+  },
+  {
+    "id": "B03",
+    "title": "03. Prepare, approve and execute documents",
+    "purpose": "Prepare a controlled version of a document, including amendment and execution loops.",
+    "nodes": [
+      {
+        "id": "start",
+        "text": "Document required",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "startEvent",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "inputs",
+        "text": "Confirm instructions, document type and required inputs",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "enough",
+        "text": "Inputs sufficient?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "request",
+        "text": "Request and obtain missing information",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "draft",
+        "text": "Prepare draft and supporting material",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "submit",
+        "text": "Provide draft and supporting material to solicitor",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "review",
+        "text": "Review substance, evidence, orders and procedural requirements",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "changes",
+        "text": "Amendments required?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "amend",
+        "text": "Amend draft in accordance with review",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "client",
+        "text": "Client approval needed?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "approval",
+        "text": "Send approved draft to client and obtain instructions",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "approved",
+        "text": "Client approves current version?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "sign",
+        "text": "Signature, oath or affirmation required?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "execute",
+        "text": "Arrange signing / witnessing as applicable",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "checkexecution",
+        "text": "Check execution, attachments and final version",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "valid",
+        "text": "Execution complete and correct?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "release",
+        "text": "Authorise final version for its next required action",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "end",
+        "text": "Final document approved for use",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "endEvent",
+        "call": null,
+        "evidence": ""
+      }
+    ],
+    "edges": [
+      {
+        "source": "start",
+        "target": "inputs",
+        "label": ""
+      },
+      {
+        "source": "inputs",
+        "target": "enough",
+        "label": ""
+      },
+      {
+        "source": "enough",
+        "target": "request",
+        "label": "No"
+      },
+      {
+        "source": "request",
+        "target": "inputs",
+        "label": "Information received / follow-up"
+      },
+      {
+        "source": "enough",
+        "target": "draft",
+        "label": "Yes"
+      },
+      {
+        "source": "draft",
+        "target": "submit",
+        "label": ""
+      },
+      {
+        "source": "submit",
+        "target": "review",
+        "label": ""
+      },
+      {
+        "source": "review",
+        "target": "changes",
+        "label": ""
+      },
+      {
+        "source": "changes",
+        "target": "amend",
+        "label": "Yes"
+      },
+      {
+        "source": "amend",
+        "target": "submit",
+        "label": ""
+      },
+      {
+        "source": "changes",
+        "target": "client",
+        "label": "No"
+      },
+      {
+        "source": "client",
+        "target": "approval",
+        "label": "Yes"
+      },
+      {
+        "source": "approval",
+        "target": "approved",
+        "label": ""
+      },
+      {
+        "source": "approved",
+        "target": "amend",
+        "label": "Changes instructed"
+      },
+      {
+        "source": "approved",
+        "target": "sign",
+        "label": "Yes"
+      },
+      {
+        "source": "client",
+        "target": "sign",
+        "label": "No"
+      },
+      {
+        "source": "sign",
+        "target": "execute",
+        "label": "Yes"
+      },
+      {
+        "source": "execute",
+        "target": "checkexecution",
+        "label": ""
+      },
+      {
+        "source": "checkexecution",
+        "target": "valid",
+        "label": ""
+      },
+      {
+        "source": "valid",
+        "target": "execute",
+        "label": "No; arrange correction"
+      },
+      {
+        "source": "valid",
+        "target": "release",
+        "label": "Yes"
+      },
+      {
+        "source": "sign",
+        "target": "release",
+        "label": "No"
+      },
+      {
+        "source": "release",
+        "target": "end",
+        "label": ""
+      }
+    ],
+    "rules": []
+  },
+  {
+    "id": "B04",
+    "title": "04. Lodge documents and confirm filing",
+    "purpose": "Track submission separately from confirmed acceptance for filing.",
+    "nodes": [
+      {
+        "id": "start",
+        "text": "Approved material requires filing",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "startEvent",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "preflight",
+        "text": "Check correct court file, document type, final PDF, attachments and fee position",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "channel",
+        "text": "Approved filing channel available?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "alternative",
+        "text": "Confirm permitted alternative filing method with solicitor / registry",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "lodge",
+        "text": "Lodge final material; retain submission details",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "confirm",
+        "text": "Check portal or registry response and filed-document record",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "outcome",
+        "text": "What is the filing outcome?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "pending",
+        "text": "Follow up outcome before deadline; record response",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "reject",
+        "text": "Obtain registry rejection or correction reasons",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "correct",
+        "text": "Resolve rejection and authorise correction",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "callActivity",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "verify",
+        "text": "Verify filed date, document, file number and sealed/stamped copy where applicable",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "matches",
+        "text": "Accepted copy correct?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "discrepancy",
+        "text": "Resolve wrong document, date or missing acceptance evidence",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "callActivity",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "record",
+        "text": "Retain filed copy and provide it for service or further use",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "end",
+        "text": "Filing confirmed; continue to service if required",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "endEvent",
+        "call": null,
+        "evidence": ""
+      }
+    ],
+    "edges": [
+      {
+        "source": "start",
+        "target": "preflight",
+        "label": ""
+      },
+      {
+        "source": "preflight",
+        "target": "channel",
+        "label": ""
+      },
+      {
+        "source": "channel",
+        "target": "lodge",
+        "label": "Yes"
+      },
+      {
+        "source": "channel",
+        "target": "alternative",
+        "label": "No"
+      },
+      {
+        "source": "alternative",
+        "target": "lodge",
+        "label": "Method confirmed"
+      },
+      {
+        "source": "lodge",
+        "target": "confirm",
+        "label": ""
+      },
+      {
+        "source": "confirm",
+        "target": "outcome",
+        "label": ""
+      },
+      {
+        "source": "outcome",
+        "target": "pending",
+        "label": "Pending / unclear"
+      },
+      {
+        "source": "pending",
+        "target": "confirm",
+        "label": ""
+      },
+      {
+        "source": "outcome",
+        "target": "reject",
+        "label": "Rejected / correction requested"
+      },
+      {
+        "source": "reject",
+        "target": "correct",
+        "label": ""
+      },
+      {
+        "source": "correct",
+        "target": "preflight",
+        "label": "Corrected / authority obtained"
+      },
+      {
+        "source": "outcome",
+        "target": "verify",
+        "label": "Accepted / filed"
+      },
+      {
+        "source": "verify",
+        "target": "matches",
+        "label": ""
+      },
+      {
+        "source": "matches",
+        "target": "discrepancy",
+        "label": "No"
+      },
+      {
+        "source": "discrepancy",
+        "target": "confirm",
+        "label": ""
+      },
+      {
+        "source": "matches",
+        "target": "record",
+        "label": "Yes"
+      },
+      {
+        "source": "record",
+        "target": "end",
+        "label": ""
+      }
+    ],
+    "rules": []
+  },
+  {
+    "id": "B05",
+    "title": "05. Serve documents and establish proof",
+    "purpose": "Confirm recipients, method, completion and required proof separately for each recipient.",
+    "nodes": [
+      {
+        "id": "start",
+        "text": "Filed material / approved service material ready",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "startEvent",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "plan",
+        "text": "Confirm each recipient, correct version, lawful method and service deadline",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "instruct",
+        "text": "Arrange service and provide correct material / instructions",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "attempt",
+        "text": "Arrange or make service attempt; obtain result",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "served",
+        "text": "Service effected for recipient?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "failed",
+        "text": "Record failed attempt and evidence",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "decision",
+        "text": "Solicitor decides next attempt or application / directions required",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "retry",
+        "text": "Further ordinary attempt appropriate?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "relief",
+        "text": "Obtain authorised response to service difficulty",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "callActivity",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "proof",
+        "text": "Obtain required acknowledgement / affidavit / other evidence",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "check",
+        "text": "Review proof, identity, date, method and recipients",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "proofok",
+        "text": "Proof sufficient?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "fileproof",
+        "text": "Proof needs filing?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "prooflodge",
+        "text": "File required proof and verify outcome",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "callActivity",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "register",
+        "text": "Retain sufficient proof of service for each recipient",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "all",
+        "text": "All required recipients addressed?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "end",
+        "text": "Service obligation verified",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "endEvent",
+        "call": null,
+        "evidence": ""
+      }
+    ],
+    "edges": [
+      {
+        "source": "start",
+        "target": "plan",
+        "label": ""
+      },
+      {
+        "source": "plan",
+        "target": "instruct",
+        "label": ""
+      },
+      {
+        "source": "instruct",
+        "target": "attempt",
+        "label": ""
+      },
+      {
+        "source": "attempt",
+        "target": "served",
+        "label": ""
+      },
+      {
+        "source": "served",
+        "target": "failed",
+        "label": "No"
+      },
+      {
+        "source": "failed",
+        "target": "decision",
+        "label": ""
+      },
+      {
+        "source": "decision",
+        "target": "retry",
+        "label": ""
+      },
+      {
+        "source": "retry",
+        "target": "attempt",
+        "label": "Yes"
+      },
+      {
+        "source": "retry",
+        "target": "relief",
+        "label": "No"
+      },
+      {
+        "source": "relief",
+        "target": "plan",
+        "label": "Directions / method confirmed"
+      },
+      {
+        "source": "served",
+        "target": "proof",
+        "label": "Yes"
+      },
+      {
+        "source": "proof",
+        "target": "check",
+        "label": ""
+      },
+      {
+        "source": "check",
+        "target": "proofok",
+        "label": ""
+      },
+      {
+        "source": "proofok",
+        "target": "proof",
+        "label": "No"
+      },
+      {
+        "source": "proofok",
+        "target": "fileproof",
+        "label": "Yes"
+      },
+      {
+        "source": "fileproof",
+        "target": "prooflodge",
+        "label": "Yes"
+      },
+      {
+        "source": "fileproof",
+        "target": "register",
+        "label": "No; basis recorded"
+      },
+      {
+        "source": "prooflodge",
+        "target": "register",
+        "label": ""
+      },
+      {
+        "source": "register",
+        "target": "all",
+        "label": ""
+      },
+      {
+        "source": "all",
+        "target": "plan",
+        "label": "No; next recipient"
+      },
+      {
+        "source": "all",
+        "target": "end",
+        "label": "Yes"
+      }
+    ],
+    "rules": []
+  },
+  {
+    "id": "B06",
+    "title": "06. Obtain disclosure and evidence",
+    "purpose": "Manage incoming material and restrictions until usable evidence is available.",
+    "nodes": [
+      {
+        "id": "start",
+        "text": "Evidence requirement identified",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "startEvent",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "type",
+        "text": "Which evidence route applies?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "disclosure",
+        "text": "Specify disclosure sought; send request / provide own disclosure",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "subpoena",
+        "text": "Confirm scope and authority; prepare, issue and serve subpoena as required",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "expert",
+        "text": "Confirm expert, scope, instructions and fee arrangements",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "expertbrief",
+        "text": "Provide authorised instructions and source material",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "wait",
+        "text": "Await disclosure, production or expert report",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "received",
+        "text": "Material received / produced?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "chase",
+        "text": "Request outstanding material and assess effect on case",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "escalate",
+        "text": "Resolve overdue / disputed material",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "callActivity",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "access",
+        "text": "Check access restrictions, objections and permitted use before inspection",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "accessok",
+        "text": "Access / use authorised?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "resolveaccess",
+        "text": "Obtain instructions or directions; preserve restrictions",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "index",
+        "text": "Obtain permitted copies, index and identify gaps",
+        "owner": "Legal support",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "review",
+        "text": "Review evidence, identify gaps and advise client",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "task",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "complete",
+        "text": "Requirement satisfied?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "end",
+        "text": "Evidence obtained and reviewed",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "endEvent",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "required",
+        "text": "External evidence requirement applies?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "chasereview",
+        "text": "Court action or directions needed to obtain material?",
+        "owner": "Solicitor",
+        "state": "",
+        "kind": "exclusiveGateway",
+        "call": null,
+        "evidence": ""
+      }
+    ],
+    "edges": [
+      {
+        "source": "type",
+        "target": "disclosure",
+        "label": "Disclosure"
+      },
+      {
+        "source": "type",
+        "target": "subpoena",
+        "label": "Subpoena"
+      },
+      {
+        "source": "type",
+        "target": "expert",
+        "label": "Expert report / valuation"
+      },
+      {
+        "source": "expert",
+        "target": "expertbrief",
+        "label": ""
+      },
+      {
+        "source": "expertbrief",
+        "target": "wait",
+        "label": ""
+      },
+      {
+        "source": "disclosure",
+        "target": "wait",
+        "label": ""
+      },
+      {
+        "source": "subpoena",
+        "target": "wait",
+        "label": ""
+      },
+      {
+        "source": "wait",
+        "target": "received",
+        "label": ""
+      },
+      {
+        "source": "received",
+        "target": "chase",
+        "label": "No"
+      },
+      {
+        "source": "escalate",
+        "target": "wait",
+        "label": ""
+      },
+      {
+        "source": "received",
+        "target": "access",
+        "label": "Yes"
+      },
+      {
+        "source": "access",
+        "target": "accessok",
+        "label": ""
+      },
+      {
+        "source": "accessok",
+        "target": "resolveaccess",
+        "label": "No"
+      },
+      {
+        "source": "resolveaccess",
+        "target": "access",
+        "label": ""
+      },
+      {
+        "source": "accessok",
+        "target": "index",
+        "label": "Yes"
+      },
+      {
+        "source": "index",
+        "target": "review",
+        "label": ""
+      },
+      {
+        "source": "review",
+        "target": "complete",
+        "label": ""
+      },
+      {
+        "source": "complete",
+        "target": "type",
+        "label": "No; identify further requirement"
+      },
+      {
+        "source": "complete",
+        "target": "end",
+        "label": "Yes"
+      },
+      {
+        "source": "start",
+        "target": "required",
+        "label": ""
+      },
+      {
+        "source": "required",
+        "target": "end",
+        "label": "No; basis recorded"
+      },
+      {
+        "source": "required",
+        "target": "type",
+        "label": "Yes"
+      },
+      {
+        "source": "chase",
+        "target": "chasereview",
+        "label": ""
+      },
+      {
+        "source": "chasereview",
+        "target": "escalate",
+        "label": "Yes"
+      },
+      {
+        "source": "chasereview",
+        "target": "wait",
+        "label": "No; follow-up arranged"
+      }
+    ],
+    "rules": []
+  },
+  {
+    "id": "B07",
+    "title": "07. Court proceedings, resolution and hearing",
+    "purpose": "Court events follow the listing and orders in the matter. This is a repeatable event cycle, not a fixed sequence of mandatory hearings. Document preparation is expanded in B03; evidence work can run throughout proceedings.",
+    "nodes": [
+      {
+        "id": "start",
+        "kind": "startEvent",
+        "text": "Proceedings commenced or response filed",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "orders",
+        "kind": "task",
+        "text": "Receive listing and orders; advise client on obligations",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "evidence",
+        "kind": "callActivity",
+        "text": "Exchange disclosure and obtain required evidence",
+        "owner": "Solicitor",
+        "state": "",
+        "call": "B06",
+        "evidence": ""
+      },
+      {
+        "id": "prepare",
+        "kind": "task",
+        "text": "Prepare documents and submissions required for the listed event",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "file",
+        "kind": "callActivity",
+        "text": "File required material",
+        "owner": "Legal support",
+        "state": "",
+        "call": "B04",
+        "evidence": ""
+      },
+      {
+        "id": "service",
+        "kind": "callActivity",
+        "text": "Serve required material",
+        "owner": "Legal support",
+        "state": "",
+        "call": "B05",
+        "evidence": ""
+      },
+      {
+        "id": "attend",
+        "kind": "task",
+        "text": "Attend listed court event and present the client case",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "outcome",
+        "kind": "task",
+        "text": "Obtain orders and confirm the outcome with client",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "final",
+        "kind": "exclusiveGateway",
+        "text": "Final resolution achieved?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "end",
+        "kind": "endEvent",
+        "text": "Proceed to implementation of agreement or final orders",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "next",
+        "kind": "exclusiveGateway",
+        "text": "What is the next directed step?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "dispute",
+        "kind": "task",
+        "text": "Attend directed dispute resolution or negotiate settlement",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "agreed",
+        "kind": "exclusiveGateway",
+        "text": "Agreement reached?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "consent",
+        "kind": "task",
+        "text": "Prepare and submit consent orders where required",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "trial",
+        "kind": "task",
+        "text": "Prepare for interim or final hearing as directed",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      }
+    ],
+    "edges": [
+      {
+        "source": "start",
+        "target": "orders",
+        "label": ""
+      },
+      {
+        "source": "orders",
+        "target": "evidence",
+        "label": ""
+      },
+      {
+        "source": "evidence",
+        "target": "prepare",
+        "label": ""
+      },
+      {
+        "source": "prepare",
+        "target": "file",
+        "label": ""
+      },
+      {
+        "source": "file",
+        "target": "service",
+        "label": ""
+      },
+      {
+        "source": "service",
+        "target": "attend",
+        "label": ""
+      },
+      {
+        "source": "attend",
+        "target": "outcome",
+        "label": ""
+      },
+      {
+        "source": "outcome",
+        "target": "final",
+        "label": ""
+      },
+      {
+        "source": "final",
+        "target": "end",
+        "label": "Yes"
+      },
+      {
+        "source": "final",
+        "target": "next",
+        "label": "No"
+      },
+      {
+        "source": "next",
+        "target": "dispute",
+        "label": "Dispute resolution"
+      },
+      {
+        "source": "next",
+        "target": "trial",
+        "label": "Interim or final hearing"
+      },
+      {
+        "source": "next",
+        "target": "orders",
+        "label": "Further directions or adjournment"
+      },
+      {
+        "source": "dispute",
+        "target": "agreed",
+        "label": ""
+      },
+      {
+        "source": "agreed",
+        "target": "consent",
+        "label": "Yes"
+      },
+      {
+        "source": "consent",
+        "target": "outcome",
+        "label": ""
+      },
+      {
+        "source": "agreed",
+        "target": "orders",
+        "label": "No"
+      },
+      {
+        "source": "trial",
+        "target": "evidence",
+        "label": ""
+      }
+    ],
+    "rules": []
+  },
+  {
+    "id": "B08",
+    "title": "08. Settlement, implementation and closure",
+    "purpose": "Implementation depends on the orders and retainer. Continuing obligations may remain after the firm closes its file.",
+    "nodes": [
+      {
+        "id": "start",
+        "kind": "startEvent",
+        "text": "Agreement, final orders or judgment available",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "advise",
+        "kind": "task",
+        "text": "Confirm legal effect and advise client on required action",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "formal",
+        "kind": "exclusiveGateway",
+        "text": "Further documentation or court approval required?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "documents",
+        "kind": "callActivity",
+        "text": "Prepare settlement documents or consent-order material",
+        "owner": "Solicitor",
+        "state": "",
+        "call": "B03",
+        "evidence": ""
+      },
+      {
+        "id": "submit",
+        "kind": "task",
+        "text": "Execute, lodge or otherwise formalise settlement as applicable",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "effective",
+        "kind": "exclusiveGateway",
+        "text": "Settlement or orders effective?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "resolve",
+        "kind": "task",
+        "text": "Resolve approval, drafting or execution issue",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "implement",
+        "kind": "task",
+        "text": "Carry out required transfers, payments and other implementation steps",
+        "owner": "Legal support",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "check",
+        "kind": "task",
+        "text": "Confirm performance and advise on continuing obligations",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "complete",
+        "kind": "exclusiveGateway",
+        "text": "Implementation within retainer complete?",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "further",
+        "kind": "task",
+        "text": "Obtain instructions and take required follow-up or enforcement action",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "close",
+        "kind": "task",
+        "text": "Send final advice; finalise accounts, documents and retention arrangements",
+        "owner": "Legal support",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "authorise",
+        "kind": "task",
+        "text": "Confirm closure and explain any ongoing client responsibilities",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      },
+      {
+        "id": "end",
+        "kind": "endEvent",
+        "text": "Retainer concluded",
+        "owner": "Solicitor",
+        "state": "",
+        "call": null,
+        "evidence": ""
+      }
+    ],
+    "edges": [
+      {
+        "source": "start",
+        "target": "advise",
+        "label": ""
+      },
+      {
+        "source": "advise",
+        "target": "formal",
+        "label": ""
+      },
+      {
+        "source": "formal",
+        "target": "documents",
+        "label": "Yes"
+      },
+      {
+        "source": "documents",
+        "target": "submit",
+        "label": ""
+      },
+      {
+        "source": "submit",
+        "target": "effective",
+        "label": ""
+      },
+      {
+        "source": "effective",
+        "target": "resolve",
+        "label": "No"
+      },
+      {
+        "source": "resolve",
+        "target": "documents",
+        "label": ""
+      },
+      {
+        "source": "effective",
+        "target": "implement",
+        "label": "Yes"
+      },
+      {
+        "source": "formal",
+        "target": "implement",
+        "label": "No"
+      },
+      {
+        "source": "implement",
+        "target": "check",
+        "label": ""
+      },
+      {
+        "source": "check",
+        "target": "complete",
+        "label": ""
+      },
+      {
+        "source": "complete",
+        "target": "further",
+        "label": "No"
+      },
+      {
+        "source": "further",
+        "target": "implement",
+        "label": ""
+      },
+      {
+        "source": "complete",
+        "target": "close",
+        "label": "Yes"
+      },
+      {
+        "source": "close",
+        "target": "authorise",
+        "label": ""
+      },
+      {
+        "source": "authorise",
+        "target": "end",
+        "label": ""
+      }
+    ],
+    "rules": []
+  }
+]

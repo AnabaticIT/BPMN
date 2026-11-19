@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { familyLawTemplates } from "./domain/family-law";
 const STORAGE_KEY = "bpmn-studio:v1";
 function load() {
   try {
@@ -171,7 +172,11 @@ export function useWorkspace() {
     newDiagram: (name) =>
       run(
         { template: name },
-        { newId: crypto.randomUUID(), title: name, resetHistory: true },
+        {
+          newId: crypto.randomUUID(),
+          title: familyLawTemplates.find((t) => t.id === name)?.title || name,
+          resetHistory: true,
+        },
       ),
     importXML: (xml, name) =>
       run(
