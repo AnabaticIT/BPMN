@@ -46,3 +46,9 @@ The versioned storage key is `bpmn-studio:v1`. Each library item stores its id, 
 ## Extending the profile
 
 Add the element's profile, contextual creation/connection rules, mutation/reference handling, inspector controls, geometry rules and validation together. Add a BPMN round-trip test and an adversarial layout fixture before exposing it in the palette. Do not introduce coordinate-editing controls as a workaround for unsupported layouts.
+
+## Connector alignment and return paths
+
+Shape centers are aligned on the 10-unit grid independently of their dimensions. Clear horizontal and vertical connections stay straight. Routing selects entry/exit sides from the actual direction of travel and preserves the arrow approach direction.
+
+Simple return chains are inverted only in the temporary ranking graph, positioning their steps between a split and the earlier step they return to. Their BPMN source/target references, lane assignments, conditions and execution order are untouched. Return steps can therefore receive arrows on their right and send them from their left. Branches with ambiguous joins retain general graph ranking and obstacle routing. Regression tests cover mixed-size alignment, straight vertical routes, backward ports and reference preservation.

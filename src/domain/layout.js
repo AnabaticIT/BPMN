@@ -10,6 +10,7 @@ import {
 } from "./model";
 import { dimensions, labelDimensions, profile } from "./rules";
 import { intersects, makeRouter } from "./router";
+import { returnChainEdges } from "./ranking";
 
 const snap = (n) => Math.ceil(n / 20) * 20;
 const externalLabel = (e) =>
@@ -96,9 +97,15 @@ function layoutAtDensity(definitions, density) {
         height: height + lh + 20,
       });
     }
+    const returns = returnChainEdges(nodes, edges);
     for (const e of edges)
       if (g.hasNode(e.sourceRef?.id) && g.hasNode(e.targetRef?.id))
-        g.setEdge(e.sourceRef.id, e.targetRef.id, {}, e.id);
+        g.setEdge(
+          returns.has(e.id) ? e.targetRef.id : e.sourceRef.id,
+          returns.has(e.id) ? e.sourceRef.id : e.targetRef.id,
+          {},
+          e.id,
+        );
     dagre.layout(g);
     const lanes = allLanes(scope),
       leaves = lanes.filter((l) => !l.childLaneSet?.lanes?.length);
@@ -146,7 +153,8 @@ function layoutAtDensity(definitions, density) {
           g.node(a.id).y - g.node(b.id).y || g.node(a.id).x - g.node(b.id).x,
       )) {
         const [width, height, nested] = sizes.get(node.id);
-        const x = snap(leftPadding + g.node(node.id).x - width / 2);
+        const x =
+          Math.round((leftPadding + g.node(node.id).x) / 10) * 10 - width / 2;
         let track = tracks.findIndex(
           (t) =>
             !t.nodes.some(
@@ -174,7 +182,7 @@ function layoutAtDensity(definitions, density) {
           density * 80;
         const nodeHeight = Math.max(...track.nodes.map((r) => r.height));
         for (const r of track.nodes) {
-          r.y = snap(y + 50 + (nodeHeight - r.height) / 2);
+          r.y = Math.round((y + 50 + (nodeHeight - r.height) / 2) / 10) * 10;
           localShapes.push(r);
         }
         y += h;

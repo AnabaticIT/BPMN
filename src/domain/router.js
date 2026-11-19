@@ -76,19 +76,101 @@ export function makeRouter(obstacles, bounds) {
     maxY = Math.ceil((bounds.y + bounds.height) / GRID);
   return function route(source, target) {
     const boundary = source.element?.$type === "bpmn:BoundaryEvent";
-    const ports = [
-      boundary
-        ? { x: source.x + source.width / 2, y: source.y + source.height }
-        : { x: source.x + source.width, y: source.y + source.height / 2 },
-      { x: target.x, y: target.y + target.height / 2 },
+    const backward = target.x + target.width / 2 < source.x + source.width / 2;
+    const vectors = [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
     ];
+    const port = (r, side) => ({
+      x: r.x + (side === 0 ? r.width : side === 2 ? 0 : r.width / 2),
+      y: r.y + (side === 1 ? r.height : side === 3 ? 0 : r.height / 2),
+    });
+    let sourceSide = boundary ? 1 : backward ? 2 : 0;
+    let targetSide = backward ? 0 : 2;
+    if (
+      !boundary &&
+      source.x + source.width / 2 === target.x + target.width / 2
+    ) {
+      const down = target.y > source.y,
+        side = down ? 1 : 3,
+        other = down ? 3 : 1;
+      const a = port(source, side),
+        b = port(target, other);
+      const clear = (p, direction) =>
+        [2, 3].every(
+          (n) =>
+            !blocked.has(
+              pointKey(
+                snap(p.x) + vectors[direction][0] * n,
+                snap(p.y) + vectors[direction][1] * n,
+              ),
+            ),
+        );
+      if (clear(a, side) && clear(b, other)) {
+        sourceSide = side;
+        targetSide = other;
+      }
+    }
+    // A returning branch leaves the top of its gateway, away from the
+    // forward incoming line on the left. Task return entries use a separate
+    // point on the same face, so incoming and outgoing stubs never coincide.
+    if (
+      source.element?.$type?.endsWith("Gateway") &&
+      target.y + target.height / 2 < source.y &&
+      sourceSide === 2
+    ) {
+      const north = port(source, 3);
+      if (
+        ![2, 3].some((n) =>
+          blocked.has(pointKey(snap(north.x), snap(north.y) - n)),
+        )
+      )
+        sourceSide = 3;
+    }
+    const ports = [port(source, sourceSide), port(target, targetSide)];
+    if (
+      (targetSide === 0 || targetSide === 2) &&
+      target.element?.$type?.endsWith("Task") &&
+      Math.abs(source.y + source.height / 2 - ports[1].y) > target.height / 2
+    ) {
+      ports[1].y += source.y + source.height / 2 < ports[1].y ? -20 : 20;
+    }
     const start = {
-      x: snap(ports[0].x) + (boundary ? 0 : 3),
-      y: snap(ports[0].y) + (boundary ? 3 : 0),
-      dir: boundary ? 1 : 0,
+      x: snap(ports[0].x) + vectors[sourceSide][0] * 3,
+      y: snap(ports[0].y) + vectors[sourceSide][1] * 3,
+      dir: sourceSide,
       g: 0,
     };
-    const end = { x: snap(ports[1].x) - 3, y: snap(ports[1].y) };
+    const end = {
+      x: snap(ports[1].x) + vectors[targetSide][0] * 3,
+      y: snap(ports[1].y) + vectors[targetSide][1] * 3,
+    };
+    const arrival = (targetSide + 2) % 4;
+    const dx = vectors[sourceSide][0],
+      dy = vectors[sourceSide][1];
+    // Preserve a clear horizontal or vertical line instead of inventing bends.
+    if (
+      sourceSide === arrival &&
+      (dx
+        ? start.y === end.y && (end.x - start.x) * dx >= 0
+        : start.x === end.x && (end.y - start.y) * dy >= 0)
+    ) {
+      const length = Math.abs(end.x - start.x) + Math.abs(end.y - start.y);
+      const cells = Array.from({ length: length + 1 }, (_, i) =>
+        pointKey(start.x + dx * i, start.y + dy * i),
+      );
+      if (
+        cells.every(
+          (key, i) =>
+            !blocked.has(key) && (i === 0 || i === length || !used.has(key)),
+        )
+      ) {
+        cells.forEach((key) => used.set(key, (used.get(key) || 0) + 1));
+        return ports;
+      }
+    }
     const open = new Heap(),
       costs = new Map();
     const heuristic = (x, y) => Math.abs(x - end.x) + Math.abs(y - end.y);
@@ -106,11 +188,12 @@ export function makeRouter(obstacles, bounds) {
       const n = open.pop(),
         nk = `${n.x},${n.y},${n.dir}`;
       if ((costs.get(nk) ?? Infinity) < n.g) continue;
-      if (n.x === end.x && n.y === end.y) {
+      if (n.x === end.x && n.y === end.y && n.dir === arrival) {
         finish = n;
         break;
       }
       for (let dir = 0; dir < 4; dir++) {
+        if (dir === (n.dir + 2) % 4) continue;
         const x = n.x + dirs[dir][0],
           y = n.y + dirs[dir][1],
           pk = pointKey(x, y),
