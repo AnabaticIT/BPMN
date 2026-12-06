@@ -24,7 +24,7 @@ The workflow in `.github/workflows/pages.yml` tests and builds the app on pushes
 
 To activate it, open repository **Settings → Pages → Build and deployment → Source → GitHub Actions**, then run **Actions → Deploy BPMN Studio to GitHub Pages → Run workflow** if the initial push ran before Pages was enabled. Use the URL shown in Settings → Pages or the deployment environment. Standard Pages uses `https://anabaticit.github.io/bpmn/`; private Pages may redirect to a generated `pages.github.io` domain and require GitHub sign-in.
 
-This private repository requires a GitHub plan that supports Pages for private repositories. Site availability is controlled through GitHub's Pages settings; the source repository does not need to be made public. The editor still stores each visitor's diagrams locally in their browser.
+The site is public. Each visitor's diagrams stay in their own browser's local storage and are never sent anywhere.
 
 Reference: [Vite's GitHub Pages deployment guide](https://vite.dev/guide/static-deploy.html#github-pages).
 
@@ -77,3 +77,7 @@ The `predev`, `prebuild`, and `pretest` scripts generate the browser-safe bpmnli
 React + Vite, bpmn-js's navigated viewer, bpmn-moddle for standard XML, an in-house layered placement engine, a dedicated layout/routing worker, and bpmnlint plus profile checks. No arbitrary modeler movement module is loaded. BPMN XML with Diagram Interchange is the canonical document, rather than a proprietary JSON graph.
 
 [Design specification and verification](docs/design.md) · [Third-party notices](NOTICE.md)
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [third-party notices](NOTICE.md).
