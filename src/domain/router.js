@@ -536,43 +536,54 @@ export function makeRouter(
     }
   }
   return function route(source, target) {
-    const primary = preferred(source, target),
-      candidates = [];
-    for (let a = 0; a < 4; a++)
-      for (let b = 0; b < 4; b++) {
-        if (!clear(source, a, true) || !clear(target, b, false)) continue;
-        if (plans.has(source) && !(plans.get(source) & (1 << a))) continue;
-        if (plans.has(target) && plans.get(target) & (1 << b)) continue;
-        if (claim(source).incoming.has(a) || claim(target).outgoing.has(b))
+    const primary = preferred(source, target);
+    // The planned faces are tried first. If they leave no feasible route
+    // (a flow returning to its own activity, for example), any free face
+    // that keeps incoming and outgoing apart is accepted.
+    for (const strict of [true, false]) {
+      const candidates = [];
+      for (let a = 0; a < 4; a++)
+        for (let b = 0; b < 4; b++) {
+          if (!clear(source, a, true) || !clear(target, b, false)) continue;
+          if (strict && plans.has(source) && !(plans.get(source) & (1 << a)))
+            continue;
+          if (strict && plans.has(target) && plans.get(target) & (1 << b))
+            continue;
+          if (claim(source).incoming.has(a) || claim(target).outgoing.has(b))
+            continue;
+          const p = port(source, a),
+            q = port(target, b);
+          candidates.push({
+            a,
+            b,
+            cost:
+              sideCost(a, primary[0]) +
+              sideCost(b, primary[1]) +
+              (Math.abs(p.x - q.x) + Math.abs(p.y - q.y)) / 1000,
+          });
+        }
+      candidates.sort((a, b) => a.cost - b.cost);
+      for (const c of candidates) {
+        if (
+          strict &&
+          (stubConflict(source, c.a, true) || stubConflict(target, c.b, false))
+        )
           continue;
-        const p = port(source, a),
-          q = port(target, b);
-        candidates.push({
-          a,
-          b,
-          cost:
-            sideCost(a, primary[0]) +
-            sideCost(b, primary[1]) +
-            (Math.abs(p.x - q.x) + Math.abs(p.y - q.y)) / 1000,
-        });
-      }
-    candidates.sort((a, b) => a.cost - b.cost);
-    for (const c of candidates) {
-      if (stubConflict(source, c.a, true) || stubConflict(target, c.b, false))
-        continue;
-      try {
-        const points = attempt(source, target, c.a, c.b);
-        claim(source).outgoing.add(c.a);
-        claim(target).incoming.add(c.b);
-        remember(points);
-        return points;
-      } catch (error) {
-        if (error.code !== "LAYOUT_SPACE") throw error;
+        try {
+          const points = attempt(source, target, c.a, c.b);
+          claim(source).outgoing.add(c.a);
+          claim(target).incoming.add(c.b);
+          remember(points);
+          return points;
+        } catch (error) {
+          if (error.code !== "LAYOUT_SPACE") throw error;
+        }
       }
     }
     const error = new Error(
       "Automatic routing needs more space for distinct incoming and outgoing faces.",
     );
+    error.detail = `${source.element?.id} -> ${target.element?.id}`;
     error.code = "LAYOUT_SPACE";
     throw error;
   };

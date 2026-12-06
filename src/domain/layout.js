@@ -35,7 +35,9 @@ export function layout(definitions) {
       } catch (error) {
         if (error.code !== "LAYOUT_SPACE") throw error;
         if (globalThis.LAYOUT_DEBUG)
-          globalThis.LAYOUT_DEBUG.push(density + ": " + error.message);
+          globalThis.LAYOUT_DEBUG.push(
+            density + ": " + error.message + " " + (error.detail || ""),
+          );
         failure = error;
       }
     }
@@ -221,7 +223,7 @@ export function layout(definitions) {
           x: host
             ? boundaryIndex === siblings - 1
               ? r.x + 40
-              : r.x + 5 - width
+              : r.x - width
             : r.x + r.width / 2 - width / 2,
           y: host ? host.y + host.height + 22 : r.y + r.height + 10,
           width,
@@ -430,6 +432,7 @@ export function layout(definitions) {
   const c = collaboration(definitions);
   let y = 60;
   const seen = new Set();
+  const pools = [];
   for (const pool of c?.participants || []) {
     let result;
     if (pool.processRef) {
@@ -446,19 +449,42 @@ export function layout(definitions) {
           s.height += requiredHeight - result.height;
       result.height = requiredHeight;
     }
-    shapes.push(
-      { element: pool, x: 60, y, width: result.width, height: result.height },
-      ...result.shapes,
-    );
+    const shape = {
+      element: pool,
+      x: 60,
+      y,
+      width: result.width,
+      height: result.height,
+    };
+    pools.push({ shape, result });
+    shapes.push(shape, ...result.shapes);
     connections.push(...result.connections);
-    y += result.height + 120;
+    y += result.height + 100;
+  }
+  // Pools in one collaboration share a width, with their lanes stretched.
+  const poolWidth = Math.max(0, ...pools.map((p) => p.shape.width));
+  const owner = (lane) => {
+    let e = lane.$parent;
+    while (is(e, "LaneSet") || is(e, "Lane")) e = e.$parent;
+    return e;
+  };
+  for (const { shape, result } of pools) {
+    const extra = poolWidth - shape.width;
+    if (!extra) continue;
+    shape.width = poolWidth;
+    for (const s of result.shapes)
+      if (
+        is(s.element, "Lane") &&
+        owner(s.element) === shape.element.processRef
+      )
+        s.width += extra;
   }
   for (const process of processes(definitions))
     if (!seen.has(process)) {
       const result = scopeLayout(process, 60, y);
       shapes.push(...result.shapes);
       connections.push(...result.connections);
-      y += result.height + 120;
+      y += result.height + 100;
     }
   const allObstacles = shapes.filter(
     (s) =>
@@ -498,8 +524,67 @@ export function layout(definitions) {
       const points = route(source, target);
       const r = { element: edge, points };
       if (edge.name) {
-        const p = points[Math.floor(points.length / 2)];
-        r.label = { x: p.x + 10, y: p.y - 30, width: 100, height: 30 };
+        const [lw, lh] = labelDimensions(edge.name, true);
+        const taken = [
+          ...allObstacles,
+          ...allObstacles.filter((o) => o.label).map((o) => o.label),
+          ...connections.filter((o) => o.label).map((o) => o.label),
+        ];
+        const crosses = (label) =>
+          connections.concat([r]).some((o) =>
+            o.points.slice(1).some((b, i) =>
+              intersects(
+                label,
+                {
+                  x: Math.min(o.points[i].x, b.x),
+                  y: Math.min(o.points[i].y, b.y),
+                  width: Math.abs(o.points[i].x - b.x),
+                  height: Math.abs(o.points[i].y - b.y),
+                },
+                3,
+              ),
+            ),
+          );
+        let best,
+          bestCost = Infinity;
+        const segments = points
+          .slice(1)
+          .map((b, i) => [points[i], b])
+          .toSorted(
+            ([a, b], [c, d]) =>
+              Math.abs(d.x - c.x) +
+              Math.abs(d.y - c.y) -
+              Math.abs(b.x - a.x) -
+              Math.abs(b.y - a.y),
+          );
+        for (const [a, b] of segments)
+          for (const t of [0.5, 0.3, 0.7])
+            for (const [dx, dy] of a.x === b.x
+              ? [
+                  [8, -lh / 2],
+                  [-8 - lw, -lh / 2],
+                  [8, 10],
+                  [-8 - lw, 10],
+                ]
+              : [
+                  [-lw / 2, -lh - 8],
+                  [-lw / 2, 8],
+                ]) {
+              const label = {
+                x: Math.round((a.x + (b.x - a.x) * t + dx) / 10) * 10,
+                y: Math.round((a.y + (b.y - a.y) * t + dy) / 10) * 10,
+                width: lw,
+                height: lh,
+              };
+              const cost =
+                taken.filter((o) => intersects(label, o, 5)).length * 4 +
+                (crosses(label) ? 2 : 0);
+              if (cost < bestCost) {
+                best = label;
+                bestCost = cost;
+              }
+            }
+        r.label = best;
       }
       connections.push(r);
     }
