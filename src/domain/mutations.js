@@ -899,7 +899,8 @@ export function mutate(definitions, action) {
           removed.has(dataOf(e))
         )
           removeDataAssociation(e);
-      for (const value of affectedGroups) removeGroupIfEmpty(definitions, value);
+      for (const value of affectedGroups)
+        removeGroupIfEmpty(definitions, value);
       if (reconnect && !sequenceError(...reconnect)) {
         const flow = addFlow(reconnect[0].$parent, ...reconnect, branch);
         if (wasDefault) reconnect[0].default = flow;

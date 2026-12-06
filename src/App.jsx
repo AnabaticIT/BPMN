@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { version } from "../package.json";
 import {
   CheckCircle2,
   ChevronDown,
@@ -27,7 +28,9 @@ export default function App() {
   const [dialog, setDialog] = useState(null),
     [exportOpen, setExportOpen] = useState(false),
     [validationOpen, setValidationOpen] = useState(false),
-    [inspectorOpen, setInspectorOpen] = useState(true);
+    [inspectorOpen, setInspectorOpen] = useState(
+      () => !window.matchMedia?.("(max-width: 850px)").matches,
+    );
   const canvas = useRef(null),
     file = useRef(null),
     menu = useRef(null);
@@ -296,7 +299,7 @@ export default function App() {
         selectedId={workspace.selectedId}
       />
       <footer className="app-footer">
-        <span>BPMN 2.0</span>
+        <span>BPMN Studio {version} · BPMN 2.0</span>
         <span>
           {workspace.saved
             ? "All changes saved on this device"

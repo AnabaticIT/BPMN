@@ -1,32 +1,15 @@
 # BPMN Studio
 
-A local-first BPMN 2.0 process and collaboration editor. Users edit the process; the app owns its geometry. There is no free placement, resizing, or connector-bendpoint editing.
+A BPMN 2.0 process editor that runs entirely in your browser and lays out every diagram for you. You describe the process; the app decides where everything goes.
 
-## Run
+[Open BPMN Studio](https://anabaticit.github.io/bpmn/)
 
-Use Node.js 22.12+ (Node 24 recommended).
+![BPMN Studio editing a purchase approval process across three lanes](docs/screenshot.png)
 
-```sh
-npm ci
-npm run dev
-```
-
-Open the URL Vite prints, normally `http://localhost:5173`. No server, account, API key, or external service is needed. Fonts are bundled locally. A production build is static:
-
-```sh
-npm run build
-npm run preview
-```
-
-## GitHub Pages hosting
-
-The workflow in `.github/workflows/pages.yml` tests and builds the app on pushes to `main`, then deploys `dist` to GitHub Pages. It can also be run manually from the Actions tab. The Pages build sets `VITE_BASE_PATH=./`, so assets resolve on both standard project URLs and private Pages domains hosted at `/`; local development continues to use `/`.
-
-To activate it, open repository **Settings → Pages → Build and deployment → Source → GitHub Actions**, then run **Actions → Deploy BPMN Studio to GitHub Pages → Run workflow** if the initial push ran before Pages was enabled. Use the URL shown in Settings → Pages or the deployment environment. Standard Pages uses `https://anabaticit.github.io/bpmn/`; private Pages may redirect to a generated `pages.github.io` domain and require GitHub sign-in.
-
-The site is public. Each visitor's diagrams stay in their own browser's local storage and are never sent anywhere.
-
-Reference: [Vite's GitHub Pages deployment guide](https://vite.dev/guide/static-deploy.html#github-pages).
+- Automatic layout on every edit: steps, lanes, pools, loops, labels and connections are placed and routed for you. There is no dragging, resizing or bend-point editing.
+- Process and collaboration diagrams with the BPMN 2.0 elements listed under [Supported profile](#supported-profile), checked against BPMN rules as you edit.
+- Standard BPMN 2.0 XML import and export, plus SVG and PNG.
+- Nothing leaves your browser. Diagrams are saved in local storage; there is no server, account or tracking.
 
 ## Model a process
 
@@ -59,7 +42,23 @@ This is a **modeling profile**, not a certification of the entire BPMN standard 
 
 Automatic layout uses deterministic layered placement per lane, object/label geometry and obstacle-aware orthogonal routing. It retries with more spacing when necessary. If a safe route cannot be found within its bounded search, the edit is rejected and the previous document remains. Limits: 5 MB per import, 1,500 semantic elements per document, 250 objects per process scope, and two boundary events per activity. See [architecture](docs/architecture.md) and [BPMN research](docs/bpmn-rules.md).
 
-## Checks
+## Run locally
+
+Use Node.js 22.12 or later (Node 24 recommended).
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the URL Vite prints, normally `http://localhost:5173`. A production build is a static folder that any web server can host:
+
+```sh
+npm run build
+npm run preview
+```
+
+## Development
 
 ```sh
 npm test
@@ -72,11 +71,17 @@ The browser suite uses system Chromium when available, otherwise Playwright's in
 
 The `predev`, `prebuild`, and `pretest` scripts generate the browser-safe bpmnlint rule bundle. Do not edit `src/generated`.
 
+Run `npm run format` before committing; pull requests run formatting, unit, build and browser checks. Layout quality tools are described in [audit/README.md](audit/README.md).
+
+## Deployment
+
+`.github/workflows/pages.yml` tests and builds the app on every push to `main`, then deploys `dist` to GitHub Pages. To enable it on a fork, set Settings > Pages > Source to GitHub Actions. The build sets `VITE_BASE_PATH=./`, so the site works from any path.
+
 ## Implementation
 
 React + Vite, bpmn-js's navigated viewer, bpmn-moddle for standard XML, an in-house layered placement engine, a dedicated layout/routing worker, and bpmnlint plus profile checks. No arbitrary modeler movement module is loaded. BPMN XML with Diagram Interchange is the canonical document, rather than a proprietary JSON graph.
 
-[Design specification and verification](docs/design.md) · [Third-party notices](NOTICE.md)
+Further reading: [architecture](docs/architecture.md), [BPMN rules and research](docs/bpmn-rules.md), [design notes](docs/design.md), [changelog](CHANGELOG.md).
 
 ## License
 

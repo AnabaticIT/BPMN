@@ -100,13 +100,11 @@ test("imports, edits, exports and reloads a complete expanded process with align
   const stream = await (await downloadEvent).createReadStream(),
     chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "Reimported expanded process.bpmn",
-      mimeType: "application/xml",
-      buffer: Buffer.concat(chunks),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "Reimported expanded process.bpmn",
+    mimeType: "application/xml",
+    buffer: Buffer.concat(chunks),
+  });
   await ready();
   await checkAlignment();
   await page.reload();
