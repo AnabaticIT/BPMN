@@ -102,9 +102,9 @@ describe("BPMN element coverage", () => {
       id: transaction,
     });
     const boundary = doc.selectedId;
-    expect(
-      doc.elements.find((e) => e.id === boundary).eventOptions,
-    ).toContain("Cancel");
+    expect(doc.elements.find((e) => e.id === boundary).eventOptions).toContain(
+      "Cancel",
+    );
     doc = await edit(doc, {
       type: "update",
       id: boundary,
@@ -121,9 +121,9 @@ describe("BPMN element coverage", () => {
       field: "event",
       value: "Cancel",
     });
-    expect(
-      doc.elements.find((e) => e.id === boundary).canInterrupt,
-    ).toBe(false);
+    expect(doc.elements.find((e) => e.id === boundary).canInterrupt).toBe(
+      false,
+    );
     const task = named(doc, "Review request");
     doc = await edit(doc, { type: "add", kind: "BoundaryEvent", id: task.id });
     expect(
@@ -173,9 +173,9 @@ describe("BPMN element coverage", () => {
     });
     d = await parseXML(doc.xml);
     expect(find(d, startEvent.id).isInterrupting).toBe(true);
-    expect(
-      doc.elements.find((e) => e.id === startEvent.id).canInterrupt,
-    ).toBe(false);
+    expect(doc.elements.find((e) => e.id === startEvent.id).canInterrupt).toBe(
+      false,
+    );
     await clean(doc);
   });
 

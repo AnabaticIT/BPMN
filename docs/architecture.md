@@ -15,7 +15,7 @@ XML is authoritative. The inspector projection and SVG are derived. The viewer h
 
 Each element profile defines its role, legal connection directions, standard geometry and label treatment. Task dimensions grow with text; events and gateways reserve external label bounds. All shape positions use a fixed 10-unit grid. Shape sizes and track heights are calculated rather than exposed as user settings.
 
-Within each process/subprocess, `placement.js` finds back edges with a depth-first search (default branches first), ranks the remaining graph by longest path, and assigns each node a track inside its lane. Branches are ordered by their position in the search tree, so nested splits keep their branches together and exception paths from boundary events sit below their host. Column positions come from a longest-path constraint solve over real body, label and boundary widths, so a long path in one lane does not stretch a short path in another. Artifacts sit above the element they are associated with, or below it when a return path enters that element from above. Data/artifact geometry follows the associated activity's lane without adding an illegal semantic lane reference. Expanded subprocesses are sized recursively before their parent is packed. Boundary events are attached to their host and receive reserved label and handler space.
+Within each process/subprocess, `placement.js` finds back edges with a depth-first search (default branches first), ranks the remaining graph by longest path, and assigns each node a track inside its lane. Branches are ordered by their position in the search tree, so nested splits keep their branches together and exception paths from boundary events sit below their host. Column positions come from a longest-path constraint solve over real body, label and boundary widths, so a long path in one lane does not stretch a short path in another. Artifacts sit above the element they are associated with, or below it when a return path enters that element from above. Data/artifact geometry follows the associated activity's lane without adding an illegal semantic lane reference. Expanded subprocesses are sized recursively before their parent is placed. Boundary events are attached to their host and receive reserved label and handler space.
 
 The router searches a 10-unit grid with body and external-label obstacles. It prefers short routes, penalizes bends and already occupied routing cells, and emits orthogonal waypoints. Shared endpoints and graph crossings remain possible. Connection labels are placed alongside eligible route segments outside reserved object bounds. A failed allocation retries with wider ranks and taller tracks within that scope, up to four attempts. Completed child scopes are cached, so a difficult sibling does not inflate the entire diagram. Bounded failures reject the edit, never commit a fallback drawing over the previous document.
 
@@ -29,19 +29,19 @@ The versioned storage key is `bpmn-studio:v1`. Each library item stores its id, 
 
 ## Modules
 
-| Module                                                                     | Responsibility                                                                |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `App.jsx`                                                                  | Compose editor chrome and dialogs; connect user actions to the workspace.     |
-| `components/DiagramCanvas.jsx`                                             | Native BPMN rendering, selection, insertion overlay, zoom/pan and SVG export. |
-| `components/Inspector.jsx`                                                 | Element properties and legal target selection.                                |
-| `components/Palette.jsx`                                                   | Semantic element creation, never coordinate placement.                        |
-| `components/ValidationPanel.jsx`                                           | Error/warning distinction and navigation to affected elements.                |
-| `domain/model.js`                                                          | XML model helpers and reference management.                                   |
-| `domain/rules.js`                                                          | Shared profiles, dimensions and connection guards.                            |
-| `domain/mutations.js`                                                      | Atomic semantic actions.                                                      |
-| `domain/layout.js`, `placement.js`, `ranking.js`, `spine.js`, `router.js`  | Lane-aware placement, routing, labels, group frames and BPMN DI.              |
-| `domain/validation.js`                                                     | Document validation plus compiled bpmnlint rules.                             |
-| `scripts/generate-lint.mjs`                                                | Generate a browser-safe bundled linter from pinned dependencies.              |
+| Module                                                                    | Responsibility                                                                |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `App.jsx`                                                                 | Compose editor chrome and dialogs; connect user actions to the workspace.     |
+| `components/DiagramCanvas.jsx`                                            | Native BPMN rendering, selection, insertion overlay, zoom/pan and SVG export. |
+| `components/Inspector.jsx`                                                | Element properties and legal target selection.                                |
+| `components/Palette.jsx`                                                  | Semantic element creation, never coordinate placement.                        |
+| `components/ValidationPanel.jsx`                                          | Error/warning distinction and navigation to affected elements.                |
+| `domain/model.js`                                                         | XML model helpers and reference management.                                   |
+| `domain/rules.js`                                                         | Shared profiles, dimensions and connection guards.                            |
+| `domain/mutations.js`                                                     | Atomic semantic actions.                                                      |
+| `domain/layout.js`, `placement.js`, `ranking.js`, `spine.js`, `router.js` | Lane-aware placement, routing, labels, group frames and BPMN DI.              |
+| `domain/validation.js`                                                    | Document validation plus compiled bpmnlint rules.                             |
+| `scripts/generate-lint.mjs`                                               | Generate a browser-safe bundled linter from pinned dependencies.              |
 
 ## Extending the profile
 
@@ -51,7 +51,7 @@ Add the element's profile, contextual creation/connection rules, mutation/refere
 
 `spine.js` chooses a continuous forward route in the acyclic rank projection, and `placement.js` keeps that route on the first track of each lane. The constraint solver places each node as far left as its predecessors and same-track neighbors allow, using actual body, external-label and boundary-event extents. Same-track neighbors and forward cross-track dependencies impose minimum spacing. This removes empty columns that a longer path in another lane previously imposed on a short serial path. Ordinary task pairs keep the normal 70-unit gap; labels and attached events retain their required clearance.
 
-The selected forward route is packed first. Unbranching same-lane runs are allocated as units, including their final task, gateway or end event. Tracks protect a preferred corridor only when both endpoints actually occupy that track; a bypass in another row cannot push the main route out of alignment. Return entries/exits between different tracks do not reserve an imaginary horizontal corridor.
+The selected forward route takes the first track of each lane it passes through. Other branches take later tracks in search-tree order, and a node may share a track with its predecessor when their spans allow it. After the solve, vertical connections between tracks get channel clearance so they do not run along a shape's edge.
 
 Simple return chains are removed from ranking and placed afterwards, right to left, ending under or over the step they revisit. Their BPMN direction, conditions, default branches, references and lane assignments stay intact. Consecutive return steps stay grouped. The last return step can share a center column with the earlier step it revisits, including when multiple tasks or gateways precede it. The solver accepts that alignment only when the ordering constraints remain feasible. Clear aligned returns use centered bottom/top ports; other returns use centered orthogonal bends. An incoming branch approaches a return run from the right even when compaction puts its split slightly to the left of the run.
 

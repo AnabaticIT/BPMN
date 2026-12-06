@@ -61,10 +61,6 @@ export function layout(definitions) {
         return result;
       } catch (error) {
         if (error.code !== "LAYOUT_SPACE") throw error;
-        if (globalThis.LAYOUT_DEBUG)
-          globalThis.LAYOUT_DEBUG.push(
-            density + ": " + error.message + " " + (error.detail || ""),
-          );
         failure = error;
       }
     }

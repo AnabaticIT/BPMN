@@ -3,17 +3,26 @@
 import { create, addFlow, assignLane, serialize } from "../src/domain/model";
 import { newDefinitions, addLane } from "../src/domain/templates";
 import { rng } from "./generate";
-export async function structured(seed, { size = 14, lanes = 3, pools = 1 } = {}) {
+export async function structured(
+  seed,
+  { size = 14, lanes = 3, pools = 1 } = {},
+) {
   const r = rng(seed);
   const { d, process } = newDefinitions(`Structured ${seed}`);
-  const laneList = Array.from({ length: lanes }, (_, i) => addLane(process, ["Customer", "Sales", "Finance", "Warehouse"][i] || `Lane ${i}`));
+  const laneList = Array.from({ length: lanes }, (_, i) =>
+    addLane(
+      process,
+      ["Customer", "Sales", "Finance", "Warehouse"][i] || `Lane ${i}`,
+    ),
+  );
   let lane = laneList[0];
   let budget = size;
   let n = 0;
   const node = (type, name, attrs = {}) => {
     const e = create(type, { name, ...attrs }, process);
     process.get("flowElements").push(e);
-    if (laneList.length && r() < 0.25) lane = laneList[Math.floor(r() * laneList.length)];
+    if (laneList.length && r() < 0.25)
+      lane = laneList[Math.floor(r() * laneList.length)];
     assignLane(e, lane);
     return e;
   };
@@ -25,7 +34,11 @@ export async function structured(seed, { size = 14, lanes = 3, pools = 1 } = {})
       budget--;
       const t = node(r() < 0.5 ? "UserTask" : "Task", `Step ${++n}`);
       if (r() < 0.12) {
-        const b = create("BoundaryEvent", { name: "Timeout", attachedToRef: t, cancelActivity: true }, process);
+        const b = create(
+          "BoundaryEvent",
+          { name: "Timeout", attachedToRef: t, cancelActivity: true },
+          process,
+        );
         const def = create("TimerEventDefinition", {}, b);
         def.timeDuration = create("FormalExpression", { body: "PT1H" }, def);
         b.eventDefinitions = [def];
@@ -33,12 +46,14 @@ export async function structured(seed, { size = 14, lanes = 3, pools = 1 } = {})
         assignLane(b, lane);
         const h = node("Task", `Handle ${n}`);
         const end = node("EndEvent", "Escalated");
-        flow(b, h); flow(h, end);
+        flow(b, h);
+        flow(h, end);
       }
       return [t, t];
     }
     if (roll < 0.6) {
-      const a = block(depth + 1), b = block(depth + 1);
+      const a = block(depth + 1),
+        b = block(depth + 1);
       flow(a[1], b[0]);
       return [a[0], b[1]];
     }
@@ -50,10 +65,17 @@ export async function structured(seed, { size = 14, lanes = 3, pools = 1 } = {})
       const branches = Array.from({ length: k }, () => block(depth + 1));
       const join = node(type, "");
       branches.forEach(([a, b], i) => {
-        const f = flow(split, a, parallel ? {} : { name: i ? `Option ${i}` : "Yes" });
+        const f = flow(
+          split,
+          a,
+          parallel ? {} : { name: i ? `Option ${i}` : "Yes" },
+        );
         if (!parallel) {
           if (i === 0) split.default = f;
-          else f.conditionExpression = create("FormalExpression", { body: `x = ${i}` });
+          else
+            f.conditionExpression = create("FormalExpression", {
+              body: `x = ${i}`,
+            });
         }
         flow(b, join);
       });
@@ -66,13 +88,19 @@ export async function structured(seed, { size = 14, lanes = 3, pools = 1 } = {})
     flow(merge, body[0]);
     flow(body[1], check);
     const back = flow(check, merge, { name: "No" });
-    back.conditionExpression = create("FormalExpression", { body: "done = false" });
+    back.conditionExpression = create("FormalExpression", {
+      body: "done = false",
+    });
     return [merge, check];
   }
   const start = node("StartEvent", "Start");
   const [a, b] = block(0);
   let tail = b;
-  while (budget > 0) { const x = block(1); flow(tail, x[0]); tail = x[1]; }
+  while (budget > 0) {
+    const x = block(1);
+    flow(tail, x[0]);
+    tail = x[1];
+  }
   const end = node("EndEvent", "End");
   flow(start, a);
   flow(tail, end);
