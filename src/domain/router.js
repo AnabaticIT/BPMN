@@ -144,6 +144,33 @@ export function makeRouter(
       sourceSide = source.y < target.y ? 1 : 3;
       targetSide = 0;
     }
+    // A loop leaves and re-enters on the same vertical side, so its line runs
+    // in the gap above or below the row instead of wrapping around it.
+    if (
+      !boundary &&
+      returning &&
+      backward &&
+      !(targetOut.length && targetOut.every((e) => e.returning))
+    ) {
+      const sy = source.y + source.height / 2,
+        ty = target.y + target.height / 2;
+      const side = ty > sy ? 1 : 3;
+      const free = (node, s) =>
+        [2, 3].every((n) => {
+          const p = port(node, s);
+          return !blocked.has(
+            pointKey(
+              snap(p.x) + vectors[s][0] * n,
+              snap(p.y) + vectors[s][1] * n,
+            ),
+          );
+        });
+      if (sy === ty) {
+        const pick = [1, 3].find((s) => free(source, s) && free(target, s));
+        if (pick !== undefined) return [pick, pick];
+      } else if (free(source, side) && free(target, (side + 2) % 4))
+        return [side, (side + 2) % 4];
+    }
     // A returning branch leaves the top of its gateway, away from the
     // forward incoming line on the left. Task return entries stay at the
     // face center; orthogonal routing handles separation in the canvas.
@@ -165,14 +192,14 @@ export function makeRouter(
   function attempt(source, target, sourceSide, targetSide) {
     const ports = [port(source, sourceSide), port(target, targetSide)];
     const start = {
-      x: snap(ports[0].x) + vectors[sourceSide][0] * 3,
-      y: snap(ports[0].y) + vectors[sourceSide][1] * 3,
+      x: snap(ports[0].x) + vectors[sourceSide][0] * 2,
+      y: snap(ports[0].y) + vectors[sourceSide][1] * 2,
       dir: sourceSide,
       g: 0,
     };
     const end = {
-      x: snap(ports[1].x) + vectors[targetSide][0] * 3,
-      y: snap(ports[1].y) + vectors[targetSide][1] * 3,
+      x: snap(ports[1].x) + vectors[targetSide][0] * 2,
+      y: snap(ports[1].y) + vectors[targetSide][1] * 2,
     };
     const arrival = (targetSide + 2) % 4;
     const dx = vectors[sourceSide][0],
@@ -322,7 +349,19 @@ export function makeRouter(
           travel.has(`${x},${y},${(dir + 2) % 4}`)
         )
           continue;
-        const g = n.g + 1 + (dir !== n.dir ? 3 : 0) + (used.get(pk) || 0) * 3;
+        // Neighbouring parallel lines read as one bundle; keep them a cell apart.
+        const side =
+          dir === 0 || dir === 2
+            ? (used.get(pointKey(x, y - 1)) || 0) +
+              (used.get(pointKey(x, y + 1)) || 0)
+            : (used.get(pointKey(x - 1, y)) || 0) +
+              (used.get(pointKey(x + 1, y)) || 0);
+        const g =
+          n.g +
+          1 +
+          (dir !== n.dir ? 4 : 0) +
+          (used.get(pk) || 0) * 3 +
+          side * 2;
         if ((costs.get(key) ?? Infinity) <= g) continue;
         costs.set(key, g);
         open.push({ x, y, dir, g, f: g + heuristic(x, y), prev: n });

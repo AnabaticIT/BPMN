@@ -1,4 +1,3 @@
-import dagre from "@dagrejs/dagre";
 import {
   allLanes,
   collaboration,
@@ -10,10 +9,7 @@ import {
 } from "./model";
 import { dimensions, labelDimensions, profile } from "./rules";
 import { intersects, makeRouter } from "./router";
-import { returnChainEdges } from "./ranking";
-import { compactTracks } from "./compaction";
-import { primaryPath } from "./spine";
-import { packTracks } from "./packing";
+import { place } from "./placement";
 
 const snap = (n) => Math.ceil(n / 20) * 20;
 const externalLabel = (e) =>
@@ -38,6 +34,8 @@ export function layout(definitions) {
         return result;
       } catch (error) {
         if (error.code !== "LAYOUT_SPACE") throw error;
+        if (globalThis.LAYOUT_DEBUG)
+          globalThis.LAYOUT_DEBUG.push(density + ": " + error.message);
         failure = error;
       }
     }
@@ -84,98 +82,6 @@ export function layout(definitions) {
         ]);
       } else sizes.set(node.id, dimensions(node));
     }
-    const returns = returnChainEdges(nodes, edges);
-    const returnOnly = new Set(
-      nodes.filter((node) => {
-        const incident = edges.filter(
-          (e) =>
-            is(e, "SequenceFlow") &&
-            (e.sourceRef === node || e.targetRef === node),
-        );
-        return incident.length && incident.every((e) => returns.has(e.id));
-      }),
-    );
-    // Co-rank simple one-task returns initially. The compactor also aligns
-    // longer runs without adding their length to the forward path's columns.
-    const anchors = new Map();
-    const lanesForRanking = allLanes(scope).filter(
-      (l) => !l.childLaneSet?.lanes?.length,
-    );
-    for (const node of nodes) {
-      const incoming = edges.filter((e) => e.targetRef === node);
-      const outgoing = edges.filter((e) => e.sourceRef === node);
-      if (!is(node, "Task") || incoming.length !== 1 || outgoing.length !== 1)
-        continue;
-      const before = incoming[0],
-        after = outgoing[0];
-      if (
-        !returns.has(before.id) ||
-        !returns.has(after.id) ||
-        !is(before.sourceRef, "Gateway") ||
-        !is(after.targetRef, "FlowNode") ||
-        (after.targetRef.outgoing || []).every((e) => returns.has(e.id))
-      )
-        continue;
-      const ownLane = lanesForRanking.find((l) =>
-        l.flowNodeRef?.includes(node),
-      );
-      const targetLane = lanesForRanking.find((l) =>
-        l.flowNodeRef?.includes(after.targetRef),
-      );
-      if (ownLane && targetLane && ownLane !== targetLane)
-        anchors.set(node.id, after.targetRef.id);
-    }
-    const rankId = (id) => anchors.get(id) || id;
-    const rankNode = (node) => g.node(rankId(node.id));
-    const g = new dagre.graphlib.Graph({ multigraph: true });
-    g.setGraph({
-      rankdir: "LR",
-      nodesep: 80 + density * 40,
-      ranksep: 70 + density * 80,
-      edgesep: 30,
-      marginx: 0,
-      marginy: 0,
-    });
-    g.setDefaultEdgeLabel(() => ({}));
-    for (const n of nodes) {
-      const [width, height] = sizes.get(n.id);
-      const [lw, lh] = externalLabel(n) ? labelDimensions(n.name) : [0, 0];
-      const key = rankId(n.id),
-        previous = g.node(key);
-      g.setNode(key, {
-        width:
-          Math.max(width, lw, previous?.width || 0) +
-          (boundaries.some((b) => b.attachedToRef === n) ? 160 : 0),
-        height: Math.max(height + lh + 20, previous?.height || 0),
-      });
-    }
-    for (const e of edges)
-      if (
-        g.hasNode(rankId(e.sourceRef?.id)) &&
-        g.hasNode(rankId(e.targetRef?.id)) &&
-        rankId(e.sourceRef.id) !== rankId(e.targetRef.id)
-      )
-        g.setEdge(
-          rankId(returns.has(e.id) ? e.targetRef.id : e.sourceRef.id),
-          rankId(returns.has(e.id) ? e.sourceRef.id : e.targetRef.id),
-          {
-            weight:
-              returns.has(e.id) &&
-              is(e.sourceRef, "Task") &&
-              is(e.targetRef, "Task") &&
-              (e.targetRef.outgoing || []).some((f) => returns.has(f.id))
-                ? 16
-                : 1,
-          },
-          e.id,
-        );
-    dagre.layout(g);
-    const primary = primaryPath(
-      nodes,
-      edges,
-      returns,
-      (node) => rankNode(node).x,
-    );
     const lanes = allLanes(scope),
       leaves = lanes.filter((l) => !l.childLaneSet?.lanes?.length);
     const rows = leaves.length ? [...leaves] : [null];
@@ -192,8 +98,7 @@ export function layout(definitions) {
     if (leaves.length && unassigned.length) rows.push(null);
     const localShapes = [],
       localConnections = [],
-      localLabels = [],
-      packedTracks = [];
+      localLabels = [];
     const laneDepth = (lane) => {
       let depth = 0,
         parent = lane.$parent?.$parent;
@@ -205,90 +110,38 @@ export function layout(definitions) {
     };
     const maxDepth = Math.max(0, ...lanes.map(laneDepth));
     const leftPadding = (asPool ? 100 : 60) + maxDepth * 30;
-    const edgeLabelSpace = Math.max(
-      20,
-      ...edges
-        .filter((e) => e.name)
-        .map((e) => labelDimensions(e.name, true)[1]),
-    );
-    const hasBacktrack = edges.some(
-      (e) =>
-        e.sourceRef &&
-        e.targetRef &&
-        g.hasNode(rankId(e.sourceRef.id)) &&
-        g.hasNode(rankId(e.targetRef.id)) &&
-        rankNode(e.sourceRef).x > rankNode(e.targetRef).x,
-    );
     const contentTop = is(scope, "SubProcess") ? 40 : 0;
-    let y = contentTop + (leaves.length ? 0 : 40);
+    const placed = place({
+      nodes,
+      edges,
+      boundaries,
+      rows,
+      inLane: (n, lane) =>
+        lane ? inLane(n, lane) : !leaves.some((l) => inLane(n, l)),
+      sizes,
+      labelSize: (e, connection = false) =>
+        connection
+          ? labelDimensions(e.name, true)
+          : externalLabel(e)
+            ? labelDimensions(e.name)
+            : [0, 0],
+      left: leftPadding,
+      top: contentTop + (leaves.length ? 0 : 20),
+      density,
+      laneMinHeight: (lane) =>
+        lane?.name ? snap(Math.ceil(lane.name.length / 2) * 7 + 40) : 0,
+    });
+    const { returns, primary } = placed;
+    localShapes.push(...placed.shapes);
     const laneBounds = new Map();
-    for (const lane of rows) {
-      const members = nodes.filter((n) =>
-        lane ? inLane(n, lane) : unassigned.includes(n),
-      );
-      const interval = (node) => {
-        const width = sizes.get(node.id)[0],
-          center = Math.round((leftPadding + rankNode(node).x) / 10) * 10;
-        return [center - width / 2, center + width / 2];
-      };
-      const tracks = packTracks(members, edges, {
-        interval,
-        rankY: (node) => rankNode(node).y,
-        primary,
-        returnOnly,
-      }).map((track) => ({
-        nodes: track.map((node) => {
-          const [width, height, nested] = sizes.get(node.id);
-          return {
-            element: node,
-            x: interval(node)[0],
-            y: 0,
-            width,
-            height,
-            nested,
-          };
-        }),
-      }));
-      const top = y;
-      if (!tracks.length) y += 140;
-      for (const track of tracks) {
-        packedTracks.push(track.nodes);
-        const nodeHeight = Math.max(...track.nodes.map((r) => r.height));
-        const contentHeight = Math.max(
-          ...track.nodes.map(
-            (r) =>
-              (nodeHeight + r.height) / 2 +
-              (externalLabel(r.element)
-                ? labelDimensions(r.element.name)[1] + 10
-                : 0) +
-              boundaries.filter((b) => b.attachedToRef === r.element).length *
-                60,
-          ),
-        );
-        const needsGutter =
-          hasBacktrack &&
-          (is(scope, "SubProcess") || g.graph().width > 3000 || density > 0);
-        const padding =
-          (needsGutter ? 60 : 40) + Math.max(0, edgeLabelSpace - 20);
-        const h =
-          Math.max(160, snap(contentHeight + padding + 30)) + density * 80;
-        for (const r of track.nodes) {
-          r.y =
-            Math.round((y + padding + (nodeHeight - r.height) / 2) / 10) * 10;
-          localShapes.push(r);
-        }
-        y += h;
-      }
-      if (lane?.name)
-        y = Math.max(y, top + snap(Math.ceil(lane.name.length / 2) * 7 + 40));
-      if (lane)
-        laneBounds.set(lane.id, {
-          element: lane,
-          x: 30 + laneDepth(lane) * 30,
-          y: top,
-          height: y - top,
+    for (const b of placed.laneBounds)
+      if (b.lane)
+        laneBounds.set(b.lane.id, {
+          element: b.lane,
+          x: 30 + laneDepth(b.lane) * 30,
+          y: b.y,
+          height: b.height,
         });
-    }
     const extent = (s) => {
       const labelWidth = externalLabel(s.element)
         ? labelDimensions(s.element.name)[0]
@@ -301,21 +154,13 @@ export function layout(definitions) {
           (boundaries.some((b) => b.attachedToRef === s.element) ? 160 : 0),
       };
     };
-    compactTracks({
-      tracks: packedTracks,
-      edges,
-      returns,
-      left: leftPadding,
-      gap: 70 + density * 80,
-      extent,
-    });
     const width = snap(
       Math.max(
         660,
-        ...localShapes.map((r) => r.x + r.width / 2 + extent(r).right + 100),
+        ...localShapes.map((r) => r.x + r.width / 2 + extent(r).right + 60),
       ),
     );
-    const height = snap(y + (leaves.length ? 0 : 50));
+    const height = snap(placed.height + (leaves.length ? 0 : 30));
     if (leaves.length) {
       for (const lane of lanes.toReversed()) {
         if (lane.childLaneSet?.lanes?.length) {
@@ -368,11 +213,17 @@ export function layout(definitions) {
               .filter((b) => b.attachedToRef === host.element)
               .indexOf(r.element)
           : 0;
+        const siblings = host
+          ? boundaries.filter((b) => b.attachedToRef === host.element).length
+          : 0;
+        // A boundary label sits beside its event, clear of the bottom outlet.
         const label = {
-          x: host ? host.x + host.width + 20 : r.x + r.width / 2 - width / 2,
-          y: host
-            ? host.y + host.height + 40 + boundaryIndex * 50
-            : r.y + r.height + 10,
+          x: host
+            ? boundaryIndex === siblings - 1
+              ? r.x + 40
+              : r.x + 5 - width
+            : r.x + r.width / 2 - width / 2,
+          y: host ? host.y + host.height + 22 : r.y + r.height + 10,
           width,
           height,
           element: r.element,
@@ -434,78 +285,101 @@ export function layout(definitions) {
       const edge = r.element,
         points = r.points;
       if (edge.name) {
-        const segments = points
-          .slice(1)
-          .map((p, i) => ({
-            a: points[i],
-            b: p,
-            length: Math.abs(points[i].x - p.x) + Math.abs(points[i].y - p.y),
-          }))
-          .toSorted((a, b) => b.length - a.length);
         const [lw, lh] = labelDimensions(edge.name, true);
-        search: for (const s of segments) {
-          const horizontal = s.a.y === s.b.y;
-          for (const t of [0.5, 0.25, 0.75, 0.1, 0.9])
-            for (const shift of [-30, 20, -50, 40, -70, 60, -90, 80]) {
-              const label = {
+        // Prefer the part of the line that belongs to this flow alone, near
+        // its source, then any other segment. Labels sit beside the line.
+        const segments = points.slice(1).map((p, i) => ({
+          a: points[i],
+          b: p,
+          index: i,
+          length: Math.abs(points[i].x - p.x) + Math.abs(points[i].y - p.y),
+        }));
+        const candidates = [];
+        for (const seg of segments.toSorted(
+          (x, y) => y.length - x.length || x.index - y.index,
+        )) {
+          const horizontal = seg.a.y === seg.b.y;
+          for (const t of [0.5, 0.25, 0.75, 0.1, 0.9, 0]) {
+            const px = seg.a.x + (seg.b.x - seg.a.x) * t,
+              py = seg.a.y + (seg.b.y - seg.a.y) * t;
+            const spots = horizontal
+              ? [-10 - lh, 8, -30 - lh, 28, -50 - lh, 48].flatMap((dy) =>
+                  [-lw / 2, 5, -lw - 5].map((dx) => [px + dx, py + dy]),
+                )
+              : [8, -8 - lw, 28, -28 - lw].flatMap((dx) =>
+                  [-lh / 2, 5, -lh - 5, 25, -lh - 25].map((dy) => [
+                    px + dx,
+                    py + dy,
+                  ]),
+                );
+            for (const [lx, ly] of spots)
+              candidates.push({
                 element: edge,
-                x:
-                  Math.round(
-                    (s.a.x + (s.b.x - s.a.x) * t - (horizontal ? lw / 2 : -8)) /
-                      10,
-                  ) * 10,
-                y:
-                  Math.round(
-                    (s.a.y +
-                      (s.b.y - s.a.y) * t +
-                      shift -
-                      (shift < 0 ? lh - 20 : 0)) /
-                      10,
-                  ) * 10,
+                x: Math.round(lx / 10) * 10,
+                y: Math.round(ly / 10) * 10,
                 width: lw,
                 height: lh,
-              };
-              if (
-                label.x < 75 ||
-                label.y < contentTop + 10 ||
-                label.x + label.width > width ||
-                label.y + label.height > height ||
-                separators.some(
-                  (s) =>
-                    s.y >= label.y - 5 && s.y <= label.y + label.height + 5,
-                )
-              )
-                continue;
-              if (
-                ![...localShapes, ...localLabels].some((o) =>
-                  intersects(label, o, 5),
-                ) &&
-                !localConnections.some((connection) =>
-                  connection.points.slice(1).some((b, i) => {
-                    const a = connection.points[i],
-                      pad = 3;
-                    return a.x === b.x
-                      ? a.x >= label.x - pad &&
-                          a.x <= label.x + label.width + pad &&
-                          Math.max(a.y, b.y) >= label.y - pad &&
-                          Math.min(a.y, b.y) <= label.y + label.height + pad
-                      : a.y >= label.y - pad &&
-                          a.y <= label.y + label.height + pad &&
-                          Math.max(a.x, b.x) >= label.x - pad &&
-                          Math.min(a.x, b.x) <= label.x + label.width + pad;
-                  }),
-                )
-              ) {
-                r.label = label;
-                localLabels.push(label);
-                break search;
-              }
-            }
+              });
+          }
         }
-        if (!r.label) {
+        const conflicts = (label) => {
+          if (
+            label.x < 75 ||
+            label.y < contentTop + 10 ||
+            label.x + label.width > width ||
+            label.y + label.height > height
+          )
+            return Infinity;
+          let n = 0;
+          if (
+            separators.some(
+              (s) => s.y >= label.y - 5 && s.y <= label.y + label.height + 5,
+            )
+          )
+            n += 1;
+          n +=
+            [...localShapes, ...localLabels].filter((o) =>
+              intersects(label, o, 5),
+            ).length * 4;
+          for (const connection of localConnections)
+            if (
+              connection.points.slice(1).some((b, i) => {
+                const a = connection.points[i],
+                  pad = 3;
+                return a.x === b.x
+                  ? a.x >= label.x - pad &&
+                      a.x <= label.x + label.width + pad &&
+                      Math.max(a.y, b.y) >= label.y - pad &&
+                      Math.min(a.y, b.y) <= label.y + label.height + pad
+                  : a.y >= label.y - pad &&
+                      a.y <= label.y + label.height + pad &&
+                      Math.max(a.x, b.x) >= label.x - pad &&
+                      Math.min(a.x, b.x) <= label.x + label.width + pad;
+              })
+            )
+              n += 2;
+          return n;
+        };
+        let best,
+          bestCost = Infinity;
+        for (const label of candidates) {
+          const cost = conflicts(label);
+          if (cost < bestCost) {
+            best = label;
+            bestCost = cost;
+            if (!cost) break;
+          }
+        }
+        if (bestCost && density < 3) {
           const error = new Error("A connection label needs more space.");
           error.code = "LAYOUT_SPACE";
           throw error;
+        }
+        // At the widest spacing a label never blocks an edit; it takes the
+        // least obstructed spot.
+        if (best) {
+          r.label = best;
+          localLabels.push(best);
         }
       }
     }
