@@ -5,3 +5,7 @@ test-results/
 playwright-report/
 .env*
 !.env.example
+audit/out/
+audit/base/
+audit/corpus/
+audit/structured/

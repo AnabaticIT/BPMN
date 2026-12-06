@@ -49,14 +49,15 @@ Imports automatically replace coordinates with the editor's managed layout. Fail
 ## Supported profile
 
 - Process and collaboration diagrams with pools, horizontal swimlanes, nested process scopes, and expanded subprocesses.
-- Standard task variants; start/end, intermediate catch/throw, and attached boundary events; exclusive, parallel, inclusive and event-based gateways.
-- Sequence flows, cross-pool message flows, annotations, data objects and documentation associations.
-- Event definitions for messages, timers, signals, conditional catches, error/escalation events in compatible contexts, and terminate end events. New message/signal/error/escalation events create the corresponding standard root definition.
+- Standard task variants and call activities; expanded, event, transaction and ad-hoc subprocesses; loop, parallel and sequential multi-instance markers.
+- Start/end, intermediate catch/throw, and attached boundary events, interrupting or non-interrupting where BPMN allows it; exclusive, parallel, inclusive, complex and event-based gateways.
+- Sequence flows, cross-pool message flows, annotations, groups, data objects, data stores, data input/output associations and documentation associations.
+- Event definitions for messages, timers, signals, conditional catches, error/escalation events in compatible contexts, cancel events in transactions, compensation, paired link events, and terminate end events. New message/signal/error/escalation events create the corresponding standard root definition. A compensation boundary event creates its compensation handler; a link throw creates or reuses its matching catch.
 - Conditions, default branches, names, documentation, lane assignments, XML + BPMN DI import/export, SVG/PNG export, and 50-edit undo/redo.
 
-This is a **modeling profile**, not a certification of the entire BPMN standard or an execution engine. Choreography/conversation diagrams and groups are outside the profile. Advanced imported event structures are checked where supported; creating compensation handlers and paired link-event structures is deferred. Data input/output mapping, engine-specific extensions, executable expressions, simulation and formal soundness verification are not provided. The validation panel distinguishes structural/profile errors from best-practice suggestions; passing it does not prove that a business process terminates or runs on a particular workflow engine.
+This is a **modeling profile**, not a certification of the entire BPMN standard or an execution engine. Choreography and conversation diagrams are outside the profile. Data associations record which activity reads or writes which data object or store; detailed input/output set mapping, engine-specific extensions, executable expressions, simulation and formal soundness verification are not provided. The validation panel distinguishes structural/profile errors from best-practice suggestions; passing it does not prove that a business process terminates or runs on a particular workflow engine.
 
-Automatic layout uses deterministic graph ranking, lane-aware packing, object/label geometry and obstacle-aware orthogonal routing. It retries with more spacing when necessary. If a safe route cannot be found within its bounded search, the edit is rejected and the previous document remains. Limits: 5 MB per import, 1,500 semantic elements per document, 250 objects per process scope, and two boundary events per activity. See [architecture](docs/architecture.md) and [BPMN research](docs/bpmn-rules.md).
+Automatic layout uses deterministic layered placement per lane, object/label geometry and obstacle-aware orthogonal routing. It retries with more spacing when necessary. If a safe route cannot be found within its bounded search, the edit is rejected and the previous document remains. Limits: 5 MB per import, 1,500 semantic elements per document, 250 objects per process scope, and two boundary events per activity. See [architecture](docs/architecture.md) and [BPMN research](docs/bpmn-rules.md).
 
 ## Checks
 
@@ -73,6 +74,6 @@ The `predev`, `prebuild`, and `pretest` scripts generate the browser-safe bpmnli
 
 ## Implementation
 
-React + Vite, bpmn-js's navigated viewer, bpmn-moddle for standard XML, Dagre for graph ranking, a dedicated layout/routing worker, and bpmnlint plus profile checks. No arbitrary modeler movement module is loaded. BPMN XML with Diagram Interchange is the canonical document, rather than a proprietary JSON graph.
+React + Vite, bpmn-js's navigated viewer, bpmn-moddle for standard XML, an in-house layered placement engine, a dedicated layout/routing worker, and bpmnlint plus profile checks. No arbitrary modeler movement module is loaded. BPMN XML with Diagram Interchange is the canonical document, rather than a proprietary JSON graph.
 
 [Design specification and verification](docs/design.md) · [Third-party notices](NOTICE.md)
