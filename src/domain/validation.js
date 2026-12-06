@@ -1,6 +1,6 @@
 import { Linter, config, resolver } from "../generated/lint";
 import { allLanes, collaboration, is, kind, processes, walk } from "./model";
-import { messageError, profile } from "./rules";
+import { hasDefinition, messageError, profile } from "./rules";
 export async function validate(definitions, geometry) {
   // Rule factories may retain per-run state. Never reuse their cached instances.
   const linter = new Linter({ config, resolver });
@@ -80,6 +80,92 @@ export async function validate(definitions, geometry) {
     }
     if (is(e, "IntermediateCatchEvent") && !e.eventDefinitions?.length)
       add(e, "A catching event needs an event definition.");
+    if (hasDefinition(e, "Link")) {
+      const name = e.eventDefinitions.find((d) =>
+        is(d, "LinkEventDefinition"),
+      ).name;
+      const peers = (e.$parent.flowElements || []).filter(
+        (n) =>
+          n !== e &&
+          hasDefinition(n, "Link") &&
+          n.eventDefinitions.find((d) => is(d, "LinkEventDefinition")).name ===
+            name,
+      );
+      if (is(e, "IntermediateThrowEvent")) {
+        if (!peers.some((n) => is(n, "IntermediateCatchEvent")))
+          add(e, `Add a link catch event named "${name}" in this process.`);
+        if (e.outgoing?.length)
+          add(e, "A link throw event has no outgoing sequence flows.");
+      } else {
+        if (peers.some((n) => is(n, "IntermediateCatchEvent")))
+          add(e, `Only one link catch event may be named "${name}".`);
+        if (!peers.some((n) => is(n, "IntermediateThrowEvent")))
+          add(
+            e,
+            `No link throw event leads to "${name}".`,
+            "warn",
+            "link-pair",
+          );
+        if (e.incoming?.length)
+          add(e, "A link catch event has no incoming sequence flows.");
+      }
+    }
+    if (e.isForCompensation) {
+      if (e.incoming?.length || e.outgoing?.length)
+        add(e, "A compensation handler has no sequence flows.");
+      const linked = walk(definitions).some(
+        (a) =>
+          is(a, "Association") &&
+          a.targetRef === e &&
+          hasDefinition(a.sourceRef, "Compensate"),
+      );
+      if (!linked)
+        add(
+          e,
+          "Connect this compensation handler from a compensation boundary event.",
+          "warn",
+          "compensation",
+        );
+    }
+    if (is(e, "BoundaryEvent") && hasDefinition(e, "Compensate")) {
+      const handler = (e.$parent.artifacts || []).some(
+        (a) =>
+          is(a, "Association") &&
+          a.sourceRef === e &&
+          a.targetRef?.isForCompensation,
+      );
+      if (!handler)
+        add(e, "A compensation boundary event needs a compensation handler.");
+    }
+    if (is(e, "SubProcess") && e.triggeredByEvent) {
+      const starts = (e.flowElements || []).filter((n) => is(n, "StartEvent"));
+      if (starts.length !== 1)
+        add(e, "An event subprocess has exactly one start event.");
+      for (const start of starts)
+        if (!start.eventDefinitions?.length)
+          add(
+            start,
+            "An event subprocess starts with a trigger, not a blank start.",
+          );
+      if (e.incoming?.length || e.outgoing?.length)
+        add(e, "Event subprocesses cannot connect to sequence flows.");
+    }
+    if (
+      is(e, "StartEvent") &&
+      e.isInterrupting === false &&
+      (hasDefinition(e, "Error") || hasDefinition(e, "Compensate"))
+    )
+      add(e, "Error and compensation start events must interrupt.");
+    if (
+      is(e, "EndEvent") &&
+      hasDefinition(e, "Cancel") &&
+      !is(e.$parent, "Transaction")
+    )
+      add(e, "A cancel end event belongs inside a transaction.");
+    if (is(e, "DataInputAssociation") && !e.targetRef)
+      add(e, "A data input association needs a target.");
+    if (is(e, "Group") && !e.categoryValueRef)
+      add(e, "A group needs a category value.", "warn", "group");
     if (is(e, "Event"))
       for (const d of e.eventDefinitions || []) {
         if (
@@ -133,7 +219,8 @@ export async function validate(definitions, geometry) {
         !is(s.element, "Participant") &&
         !is(s.element, "Lane") &&
         !is(s.element, "SubProcess") &&
-        !is(s.element, "BoundaryEvent"),
+        !is(s.element, "BoundaryEvent") &&
+        !is(s.element, "Group"),
     );
     for (let i = 0; i < nodes.length; i++)
       for (let j = i + 1; j < nodes.length; j++) {

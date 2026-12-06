@@ -58,12 +58,21 @@ const tasks = [
   "ReceiveTask",
   "BusinessRuleTask",
   "ScriptTask",
+  "CallActivity",
+];
+const subprocesses = ["SubProcess", "Transaction", "AdHocSubProcess"];
+const markers = [
+  ["", "None"],
+  ["Loop", "Loop"],
+  ["Parallel", "Parallel multi-instance"],
+  ["Sequential", "Sequential multi-instance"],
 ];
 const gateways = [
   "ExclusiveGateway",
   "ParallelGateway",
   "InclusiveGateway",
   "EventBasedGateway",
+  "ComplexGateway",
 ];
 const titleCase = (text) =>
   text.replace(/([a-z])([A-Z])/g, "$1 $2").replace("Sub Process", "Subprocess");
@@ -77,24 +86,7 @@ export function Inspector({ selected, busy, onEdit, onClose, onFocus }) {
     : selected?.isEvent
       ? Circle
       : RectangleHorizontal;
-  let eventTypes =
-    selected?.kind === "StartEvent"
-      ? ["", "Message", "Timer", "Signal", "Conditional"]
-      : selected?.kind === "EndEvent"
-        ? ["", "Message", "Signal", "Error", "Escalation", "Terminate"]
-        : selected?.kind === "IntermediateThrowEvent"
-          ? ["", "Message", "Signal", "Escalation"]
-          : selected?.kind === "BoundaryEvent"
-            ? [
-                "Timer",
-                "Message",
-                "Error",
-                "Escalation",
-                "Signal",
-                "Conditional",
-              ]
-            : ["Timer", "Message", "Signal", "Conditional"];
-  if (selected?.blankStartOnly) eventTypes = [""];
+  let eventTypes = selected?.eventOptions || [];
   if (selected?.event && !eventTypes.includes(selected.event))
     eventTypes = [...eventTypes, selected.event];
   const targets =
@@ -127,17 +119,30 @@ export function Inspector({ selected, busy, onEdit, onClose, onFocus }) {
             <strong>{titleCase(selected.kind)}</strong>
           </div>
           <fieldset disabled={busy}>
-            <Field
-              key={`${selected.id}-name-${selected.name}`}
-              label={selected.kind === "TextAnnotation" ? "Text" : "Name"}
-              value={selected.name}
-              onChange={(v) => update("name", v)}
-            />
+            {selected.isDataAssociation ? null : (
+              <Field
+                key={`${selected.id}-name-${selected.name}`}
+                label={selected.kind === "TextAnnotation" ? "Text" : "Name"}
+                value={selected.name}
+                onChange={(v) => update("name", v)}
+              />
+            )}
             {selected.isTask ? (
               <SelectField
                 label="Type"
                 value={selected.kind}
                 options={tasks.map((t) => [t, titleCase(t)])}
+                onChange={(v) => update("kind", v)}
+              />
+            ) : null}
+            {selected.isSubProcess && !selected.eventSubprocess ? (
+              <SelectField
+                label="Type"
+                value={selected.kind}
+                options={subprocesses.map((t) => [
+                  t,
+                  t === "AdHocSubProcess" ? "Ad-hoc subprocess" : titleCase(t),
+                ])}
                 onChange={(v) => update("kind", v)}
               />
             ) : null}
@@ -157,6 +162,47 @@ export function Inspector({ selected, busy, onEdit, onClose, onFocus }) {
                 onChange={(v) => update("event", v)}
               />
             ) : null}
+            {selected.canInterrupt ? (
+              <label className="checkbox-field">
+                <input
+                  type="checkbox"
+                  checked={selected.interrupting}
+                  onChange={(e) => update("interrupting", e.target.checked)}
+                />{" "}
+                Interrupting
+              </label>
+            ) : null}
+            {selected.link ? (
+              <p className="field-note">
+                Link events with the same name form a pair. Renaming one renames
+                its partner.
+              </p>
+            ) : null}
+            {selected.forCompensation ? (
+              <p className="field-note">
+                Compensation handler, started by its compensation boundary
+                event.
+              </p>
+            ) : null}
+            {selected.isActivity && !selected.eventSubprocess ? (
+              <SelectField
+                label="Marker"
+                value={selected.marker}
+                options={markers}
+                onChange={(v) => update("marker", v)}
+              />
+            ) : null}
+            {selected.isDataAssociation ? (
+              <SelectField
+                label="Direction"
+                value={selected.direction}
+                options={[
+                  ["output", "Step writes this data"],
+                  ["input", "Step reads this data"],
+                ]}
+                onChange={(v) => update("direction", v)}
+              />
+            ) : null}
             {selected.event === "Timer" ? (
               <Field
                 label="Duration (ISO 8601)"
@@ -171,6 +217,17 @@ export function Inspector({ selected, busy, onEdit, onClose, onFocus }) {
                 value={selected.lane}
                 options={selected.lanes.map((l) => [l.id, l.name])}
                 onChange={(v) => update("lane", v)}
+              />
+            ) : null}
+            {selected.groups?.length && selected.kind !== "BoundaryEvent" ? (
+              <SelectField
+                label="Group"
+                value={selected.group}
+                options={[
+                  ["", "None"],
+                  ...selected.groups.map((g) => [g.id, g.name]),
+                ]}
+                onChange={(v) => update("group", v)}
               />
             ) : null}
             <Field

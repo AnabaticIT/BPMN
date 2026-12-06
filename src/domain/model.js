@@ -30,6 +30,10 @@ export function walk(definitions) {
       "artifacts",
       "laneSets",
       "lanes",
+      "dataInputAssociations",
+      "dataOutputAssociations",
+      "dataInputAssociation",
+      "dataOutputAssociation",
     ]) {
       for (const child of e[property] || []) visit(child);
     }
@@ -60,6 +64,13 @@ export function allLanes(scope) {
   for (const set of scope?.laneSets || []) visit(set);
   return lanes;
 }
+// Group membership: flow elements list category values; a Group holds one.
+export const inGroup = (element, value) =>
+  Boolean(value) &&
+  Array.isArray(element?.categoryValueRef) &&
+  element.categoryValueRef.includes(value);
+export const groupValues = (element) =>
+  Array.isArray(element?.categoryValueRef) ? element.categoryValueRef : [];
 export const laneOf = (node) =>
   allLanes(node?.$parent).find((l) => l.flowNodeRef?.includes(node));
 export async function parseXML(xml) {

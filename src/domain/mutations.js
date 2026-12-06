@@ -1,4 +1,6 @@
 import {
+  inGroup,
+  groupValues,
   addFlow,
   allLanes,
   assignLane,
@@ -15,7 +17,14 @@ import {
   walk,
 } from "./model";
 import { addLane } from "./templates";
-import { profile, sequenceError, messageError } from "./rules";
+import {
+  canInterrupt,
+  eventOptions,
+  hasDefinition,
+  profile,
+  sequenceError,
+  messageError,
+} from "./rules";
 
 const assert = (condition, message) => {
   if (!condition) throw new Error(message);
@@ -36,6 +45,199 @@ const eventDefinition = (element, name) => {
       definition;
   }
 };
+const rootOf = (element) => {
+  let root = element;
+  while (root.$parent) root = root.$parent;
+  return root;
+};
+// Replace a moddle object with another type, keeping every property both
+// types define and every reference to it.
+function replaceType(definitions, selected, type) {
+  const replacement = create(type, {}, selected.$parent);
+  const target = replacement.$descriptor.propertiesByName;
+  for (const property of selected.$descriptor.properties) {
+    const name = property.name;
+    if (name === "$type" || !target[name]) continue;
+    const value = selected[name];
+    if (value === undefined || (Array.isArray(value) && !value.length))
+      continue;
+    replacement[name] = value;
+    for (const child of Array.isArray(value) ? value : [value])
+      if (child?.$parent === selected) child.$parent = replacement;
+  }
+  const scope = selected.$parent;
+  for (const lane of allLanes(scope))
+    lane.flowNodeRef = (lane.flowNodeRef || []).map((n) =>
+      n === selected ? replacement : n,
+    );
+  for (const e of walk(definitions)) {
+    if (e.attachedToRef === selected) e.attachedToRef = replacement;
+    if (e.sourceRef === selected) e.sourceRef = replacement;
+    if (e.targetRef === selected) e.targetRef = replacement;
+    if (Array.isArray(e.sourceRef))
+      e.sourceRef = e.sourceRef.map((n) => (n === selected ? replacement : n));
+  }
+  scope.flowElements = scope.flowElements.map((n) =>
+    n === selected ? replacement : n,
+  );
+  return replacement;
+}
+function linkName(element) {
+  return element.name || "Link";
+}
+function setLinkDefinition(event) {
+  eventDefinition(event, "Link");
+  event.eventDefinitions[0].name = linkName(event);
+}
+// Turning a sequence-flow event into a link event keeps the process the same:
+// the flows it can no longer carry move to a new paired link event.
+function convertToLink(selected, scope) {
+  const lane = laneOf(selected);
+  if (is(selected, "IntermediateThrowEvent")) {
+    const targets = (selected.outgoing || []).map((f) => [f.targetRef, f]);
+    for (const [, f] of targets) removeFlow(f);
+    setLinkDefinition(selected);
+    if (!targets.length) return;
+    const partner = create(
+      "IntermediateCatchEvent",
+      { name: linkName(selected) },
+      scope,
+    );
+    scope.flowElements.push(partner);
+    assignLane(partner, lane);
+    setLinkDefinition(partner);
+    for (const [target, f] of targets)
+      addFlow(scope, partner, target, {
+        name: f.name,
+        conditionExpression: f.conditionExpression,
+      });
+    return;
+  }
+  const sources = (selected.incoming || []).map((f) => [f.sourceRef, f]);
+  const defaults = sources.filter(([s, f]) => s.default === f);
+  for (const [, f] of sources) removeFlow(f);
+  setLinkDefinition(selected);
+  if (!sources.length) return;
+  const partner = create(
+    "IntermediateThrowEvent",
+    { name: linkName(selected) },
+    scope,
+  );
+  scope.flowElements.push(partner);
+  assignLane(partner, lane);
+  setLinkDefinition(partner);
+  for (const [source, f] of sources) {
+    const flow = addFlow(scope, source, partner, {
+      name: f.name,
+      conditionExpression: f.conditionExpression,
+    });
+    if (defaults.some(([, d]) => d === f)) source.default = flow;
+  }
+}
+// A data input association needs a target inside its owner: a placeholder
+// property for an activity, or a data input for a throw event.
+function inputAssociation(owner, data) {
+  let target;
+  if (is(owner, "Activity")) {
+    target = (owner.properties || []).find(
+      (p) => p.name === "__targetRef_placeholder",
+    );
+    if (!target) {
+      target = create("Property", { name: "__targetRef_placeholder" }, owner);
+      owner.get("properties").push(target);
+    }
+  } else {
+    target = create("DataInput", { name: data.name || "Input" }, owner);
+    owner.get("dataInputs").push(target);
+  }
+  const link = create(
+    "DataInputAssociation",
+    { sourceRef: [data], targetRef: target },
+    owner,
+  );
+  owner
+    .get(
+      is(owner, "Activity") ? "dataInputAssociations" : "dataInputAssociation",
+    )
+    .push(link);
+  return link;
+}
+function outputAssociation(owner, data) {
+  const link = create("DataOutputAssociation", { targetRef: data }, owner);
+  owner
+    .get(
+      is(owner, "Activity")
+        ? "dataOutputAssociations"
+        : "dataOutputAssociation",
+    )
+    .push(link);
+  return link;
+}
+const dataOwner = (association) => association.$parent;
+const dataOf = (association) =>
+  is(association, "DataInputAssociation")
+    ? association.sourceRef?.[0]
+    : association.targetRef;
+function removeDataAssociation(association) {
+  const owner = dataOwner(association);
+  for (const name of [
+    "dataInputAssociations",
+    "dataOutputAssociations",
+    "dataInputAssociation",
+    "dataOutputAssociation",
+  ])
+    if (owner[name]) owner[name] = owner[name].filter((a) => a !== association);
+  if (is(association, "DataInputAssociation")) {
+    const target = association.targetRef;
+    if (owner.dataInputs)
+      owner.dataInputs = owner.dataInputs.filter((d) => d !== target);
+  }
+}
+function addCompensationHandler(boundary, scope) {
+  const host = boundary.attachedToRef;
+  const handler = create(
+    "Task",
+    { name: `Undo ${host.name || "activity"}`, isForCompensation: true },
+    scope,
+  );
+  scope.flowElements.push(handler);
+  assignLane(handler, laneOf(host));
+  scope.get("artifacts").push(
+    create(
+      "Association",
+      {
+        sourceRef: boundary,
+        targetRef: handler,
+        associationDirection: "One",
+      },
+      scope,
+    ),
+  );
+  return handler;
+}
+function groupValue(definitions, name) {
+  const category = create("Category", { name: "Groups" }, definitions);
+  const value = create("CategoryValue", { value: name }, category);
+  category.get("categoryValue").push(value);
+  definitions.rootElements.push(category);
+  return value;
+}
+const groupsOf = (scope) =>
+  (scope?.artifacts || []).filter((a) => is(a, "Group"));
+function removeGroupIfEmpty(definitions, value) {
+  if (!value) return;
+  if (walk(definitions).some((e) => inGroup(e, value))) return;
+  for (const e of walk(definitions))
+    if (e.artifacts)
+      e.artifacts = e.artifacts.filter(
+        (a) => !(is(a, "Group") && a.categoryValueRef === value),
+      );
+  for (const root of definitions.rootElements.filter((r) => is(r, "Category")))
+    root.categoryValue = (root.categoryValue || []).filter((v) => v !== value);
+  definitions.rootElements = definitions.rootElements.filter(
+    (r) => !is(r, "Category") || r.categoryValue?.length,
+  );
+}
 export function mutate(definitions, action) {
   const selected = find(definitions, action.id);
   const scope = is(selected, "Participant")
@@ -83,12 +285,59 @@ export function mutate(definitions, action) {
         );
         return addLane(scope, `Lane ${allLanes(scope).length + 1}`).id;
       }
+      if (type === "Group") {
+        assert(
+          is(selected, "FlowNode") && !is(selected, "BoundaryEvent"),
+          "Select a step to start a group around it.",
+        );
+        const value = groupValue(definitions, "Group");
+        const group = create("Group", { categoryValueRef: value }, scope);
+        scope.get("artifacts").push(group);
+        for (const old of groupValues(selected))
+          if (groupsOf(scope).some((g) => g.categoryValueRef === old)) {
+            selected.categoryValueRef = [];
+            removeGroupIfEmpty(definitions, old);
+          }
+        selected.categoryValueRef = [value];
+        return group.id;
+      }
+      if (type === "EventSubProcess") {
+        assert(
+          is(scope, "Process") || is(scope, "SubProcess"),
+          "Select a step inside a process.",
+        );
+        const node = create(
+          "SubProcess",
+          { name: "Event subprocess", triggeredByEvent: true },
+          scope,
+        );
+        const start = create(
+            "StartEvent",
+            { name: "Message received", isInterrupting: true },
+            node,
+          ),
+          handle = create("Task", { name: "Handle event" }, node),
+          end = create("EndEvent", { name: "Handled" }, node);
+        node.get("flowElements").push(start, handle, end);
+        eventDefinition(start, "Message");
+        addFlow(node, start, handle);
+        addFlow(node, handle, end);
+        scope.get("flowElements").push(node);
+        assignLane(
+          node,
+          laneOf(selected) ||
+            allLanes(scope).find((l) => !l.childLaneSet?.lanes?.length),
+        );
+        return node.id;
+      }
       if (type === "BoundaryEvent") {
         assert(
           is(selected, "Activity"),
           "Select a task or subprocess to attach a boundary event.",
         );
-        const count = scope.flowElements.filter(
+        // A boundary event lives beside its activity, not inside it.
+        const host = selected.$parent;
+        const count = host.flowElements.filter(
           (e) => e.attachedToRef === selected,
         ).length;
         assert(
@@ -98,7 +347,7 @@ export function mutate(definitions, action) {
         const e = create(
           type,
           { name: "Timeout", attachedToRef: selected, cancelActivity: true },
-          scope,
+          host,
         );
         eventDefinition(e, "Timer");
         e.eventDefinitions[0].timeDuration = create(
@@ -106,7 +355,7 @@ export function mutate(definitions, action) {
           { body: "PT1H" },
           e.eventDefinitions[0],
         );
-        scope.flowElements.push(e);
+        host.flowElements.push(e);
         assignLane(e, laneOf(selected));
         return e.id;
       }
@@ -127,6 +376,15 @@ export function mutate(definitions, action) {
         scope.get("flowElements").push(data);
         node.dataObjectRef = data;
       }
+      if (type === "DataStoreReference") {
+        const store = create(
+          "DataStore",
+          { name: action.name || "Data store" },
+          definitions,
+        );
+        definitions.rootElements.push(store);
+        node.dataStoreRef = store;
+      }
       if (type === "IntermediateCatchEvent") {
         eventDefinition(node, "Timer");
         node.eventDefinitions[0].timeDuration = create(
@@ -135,7 +393,7 @@ export function mutate(definitions, action) {
           node.eventDefinitions[0],
         );
       }
-      if (type === "SubProcess") {
+      if (type === "SubProcess" || type === "Transaction") {
         const start = create("StartEvent", { name: "Start" }, node),
           end = create("EndEvent", { name: "Complete" }, node);
         node.get("flowElements").push(start, end);
@@ -148,6 +406,14 @@ export function mutate(definitions, action) {
         : laneOf(selected) ||
           allLanes(scope).find((l) => !l.childLaneSet?.lanes?.length);
       if (is(node, "FlowNode")) assignLane(node, lane);
+      if (is(node, "DataObjectReference") || is(node, "DataStoreReference")) {
+        // Data connects through data associations: an activity or catch
+        // event writes it, a throw event reads it.
+        if (is(selected, "Activity") || is(selected, "CatchEvent"))
+          outputAssociation(selected, node);
+        else if (is(selected, "ThrowEvent")) inputAssociation(selected, node);
+        return node.id;
+      }
       if (!is(node, "FlowNode")) {
         if (selected && is(selected, "FlowNode"))
           scope.get("artifacts").push(
@@ -267,7 +533,24 @@ export function mutate(definitions, action) {
       assert(selected, "Select an element to edit.");
       if (action.field === "name") {
         if (is(selected, "TextAnnotation")) selected.text = action.value;
-        else selected.name = action.value;
+        else if (is(selected, "Group")) {
+          if (selected.categoryValueRef)
+            selected.categoryValueRef.value = action.value;
+        } else selected.name = action.value;
+        if (hasDefinition(selected, "Link")) {
+          // Paired link events share a name; renaming one renames the pair.
+          const old = selected.eventDefinitions[0].name;
+          for (const e of scope.flowElements || [])
+            if (
+              e !== selected &&
+              hasDefinition(e, "Link") &&
+              e.eventDefinitions[0].name === old
+            ) {
+              e.name = action.value;
+              e.eventDefinitions[0].name = action.value || "Link";
+            }
+          selected.eventDefinitions[0].name = action.value || "Link";
+        }
       }
       if (action.field === "documentation")
         selected.documentation = action.value
@@ -316,112 +599,79 @@ export function mutate(definitions, action) {
         if (action.value) selected.conditionExpression = undefined;
       }
       if (action.field === "kind") {
-        const family = is(selected, "Task")
-          ? [
-              "Task",
-              "UserTask",
-              "ServiceTask",
-              "ManualTask",
-              "SendTask",
-              "ReceiveTask",
-              "BusinessRuleTask",
-              "ScriptTask",
-            ]
-          : is(selected, "Gateway")
-            ? [
-                "ExclusiveGateway",
-                "ParallelGateway",
-                "InclusiveGateway",
-                "EventBasedGateway",
-              ]
-            : [];
+        const families = [
+          [
+            "Task",
+            "UserTask",
+            "ServiceTask",
+            "ManualTask",
+            "SendTask",
+            "ReceiveTask",
+            "BusinessRuleTask",
+            "ScriptTask",
+            "CallActivity",
+          ],
+          ["SubProcess", "Transaction", "AdHocSubProcess"],
+          [
+            "ExclusiveGateway",
+            "ParallelGateway",
+            "InclusiveGateway",
+            "EventBasedGateway",
+            "ComplexGateway",
+          ],
+        ];
+        const family = families.find((f) => f.includes(kind(selected))) || [];
         assert(family.includes(action.value), "Choose a compatible BPMN type.");
-        // Replace the moddle object, preserving all references, rather than mutating $type.
-        const replacement = create(
-          action.value,
-          {
-            id: selected.id,
-            name: selected.name,
-            incoming: selected.incoming || [],
-            outgoing: selected.outgoing || [],
-            documentation: selected.documentation || [],
-          },
-          selected.$parent,
+        assert(
+          !(selected.triggeredByEvent && action.value !== "SubProcess"),
+          "An event subprocess stays a subprocess.",
         );
-        if (
-          selected.default &&
-          !["ParallelGateway", "EventBasedGateway"].includes(action.value)
-        )
-          replacement.default = selected.default;
-        for (const f of replacement.incoming) f.targetRef = replacement;
-        for (const f of replacement.outgoing) {
-          f.sourceRef = replacement;
-          if (["ParallelGateway", "EventBasedGateway"].includes(action.value))
+        if (action.value === kind(selected)) return selected.id;
+        const replacement = replaceType(definitions, selected, action.value);
+        if (["ParallelGateway", "EventBasedGateway"].includes(action.value)) {
+          replacement.default = undefined;
+          for (const f of replacement.outgoing || [])
             f.conditionExpression = undefined;
         }
-        for (const lane of allLanes(scope))
-          lane.flowNodeRef = (lane.flowNodeRef || []).map((n) =>
-            n === selected ? replacement : n,
-          );
-        for (const e of walk(definitions)) {
-          if (e.attachedToRef === selected) e.attachedToRef = replacement;
-          if (!is(e, "SequenceFlow")) {
-            if (e.sourceRef === selected) e.sourceRef = replacement;
-            if (e.targetRef === selected) e.targetRef = replacement;
-          }
-        }
-        scope.flowElements = scope.flowElements.map((n) =>
-          n === selected ? replacement : n,
-        );
+        if (!is(replacement, "Transaction"))
+          for (const e of replacement.$parent.flowElements)
+            if (e.attachedToRef === replacement && hasDefinition(e, "Cancel"))
+              eventDefinition(e, "Error");
         if (is(replacement, "EventBasedGateway"))
-          for (const flow of replacement.outgoing)
+          for (const flow of replacement.outgoing || [])
             assert(
               !sequenceErrorIgnoringExisting(replacement, flow.targetRef),
               "An event gateway requires compatible catching events or receive tasks. Change its targets first.",
             );
+        return replacement.id;
       }
       if (action.field === "event") {
         assert(is(selected, "Event"), "Select an event.");
         assert(
-          !(
-            is(selected, "StartEvent") &&
-            is(scope, "SubProcess") &&
-            !scope.triggeredByEvent &&
-            action.value
-          ),
-          "A regular subprocess starts with a blank start event.",
+          eventOptions(selected).includes(action.value),
+          is(selected, "StartEvent") && is(scope, "SubProcess")
+            ? "A regular subprocess starts with a blank start event."
+            : "This event definition is not legal for the selected event.",
         );
-        assert(
-          !["Compensate", "Link"].includes(action.value),
-          "Create compensation and paired link-event structures in an external modeler before importing them.",
-        );
-        const allowed = is(selected, "StartEvent")
-          ? ["", "Message", "Timer", "Signal", "Conditional"]
-          : is(selected, "EndEvent")
-            ? ["", "Message", "Signal", "Error", "Escalation", "Terminate"]
-            : is(selected, "IntermediateThrowEvent")
-              ? ["", "Message", "Signal", "Escalation", "Compensate"]
-              : is(selected, "BoundaryEvent")
-                ? [
-                    "Timer",
-                    "Message",
-                    "Error",
-                    "Escalation",
-                    "Signal",
-                    "Conditional",
-                    "Cancel",
-                    "Compensate",
-                  ]
-                : ["Timer", "Message", "Signal", "Conditional", "Link"];
-        assert(
-          allowed.includes(action.value),
-          "This event definition is not legal for the selected event.",
-        );
-        assert(
-          action.value !== "Cancel" ||
-            is(selected.attachedToRef, "Transaction"),
-          "Cancel boundary events require a transaction subprocess.",
-        );
+        if (action.value === "Link") {
+          convertToLink(selected, scope);
+          return selected.id;
+        }
+        if (action.value === "Compensate" && is(selected, "BoundaryEvent")) {
+          assert(
+            !selected.outgoing?.length,
+            "A compensation boundary event has no outgoing sequence flows. Delete its outgoing connections first.",
+          );
+          eventDefinition(selected, "Compensate");
+          selected.cancelActivity = true;
+          if (
+            !(scope.artifacts || []).some(
+              (a) => is(a, "Association") && a.sourceRef === selected,
+            )
+          )
+            addCompensationHandler(selected, scope);
+          return selected.id;
+        }
         eventDefinition(selected, action.value);
         if (action.value === "Timer")
           selected.eventDefinitions[0].timeDuration = create(
@@ -435,6 +685,81 @@ export function mutate(definitions, action) {
             { body: "condition = true" },
             selected.eventDefinitions[0],
           );
+        if (["Error", "Cancel", "Compensate"].includes(action.value)) {
+          if (is(selected, "BoundaryEvent")) selected.cancelActivity = true;
+          if (is(selected, "StartEvent")) selected.isInterrupting = true;
+        }
+        // Leaving compensation removes the handler link it no longer uses.
+        if (is(selected, "BoundaryEvent") && scope.artifacts)
+          scope.artifacts = scope.artifacts.filter(
+            (a) => !(is(a, "Association") && a.sourceRef === selected),
+          );
+      }
+      if (action.field === "interrupting") {
+        assert(canInterrupt(selected), "This event always interrupts.");
+        if (is(selected, "BoundaryEvent"))
+          selected.cancelActivity = Boolean(action.value);
+        else selected.isInterrupting = Boolean(action.value);
+      }
+      if (action.field === "marker") {
+        assert(is(selected, "Activity"), "Markers belong to activities.");
+        assert(
+          ["", "Loop", "Parallel", "Sequential"].includes(action.value),
+          "Choose a loop or multi-instance marker.",
+        );
+        selected.loopCharacteristics =
+          action.value === "Loop"
+            ? create("StandardLoopCharacteristics", {}, selected)
+            : action.value
+              ? create(
+                  "MultiInstanceLoopCharacteristics",
+                  { isSequential: action.value === "Sequential" },
+                  selected,
+                )
+              : undefined;
+      }
+      if (action.field === "group") {
+        assert(
+          is(selected, "FlowNode") && !is(selected, "BoundaryEvent"),
+          "Only steps can join a group.",
+        );
+        const group = action.value ? find(definitions, action.value) : null;
+        assert(
+          !group || (is(group, "Group") && group.$parent === scope),
+          "Choose a group in the same process.",
+        );
+        const previous = groupValues(selected).filter((v) =>
+          groupsOf(scope).some((g) => g.categoryValueRef === v),
+        );
+        selected.categoryValueRef = group ? [group.categoryValueRef] : [];
+        for (const v of previous)
+          if (v !== group?.categoryValueRef) removeGroupIfEmpty(definitions, v);
+      }
+      if (action.field === "direction") {
+        assert(
+          is(selected, "DataInputAssociation") ||
+            is(selected, "DataOutputAssociation"),
+          "Select a data association.",
+        );
+        const owner = dataOwner(selected),
+          data = dataOf(selected);
+        const wantsInput = action.value === "input";
+        if (wantsInput === is(selected, "DataInputAssociation"))
+          return selected.id;
+        assert(
+          wantsInput
+            ? is(owner, "Activity") || is(owner, "ThrowEvent")
+            : is(owner, "Activity") || is(owner, "CatchEvent"),
+          wantsInput
+            ? "A catching event cannot read data."
+            : "A throwing event cannot produce data.",
+        );
+        removeDataAssociation(selected);
+        return (
+          wantsInput
+            ? inputAssociation(owner, data)
+            : outputAssociation(owner, data)
+        ).id;
       }
       if (action.field === "timer") {
         const timer = selected.eventDefinitions?.find((e) =>
@@ -459,6 +784,31 @@ export function mutate(definitions, action) {
     }
     case "delete": {
       assert(selected, "Select an element to delete.");
+      if (
+        is(selected, "DataInputAssociation") ||
+        is(selected, "DataOutputAssociation")
+      ) {
+        removeDataAssociation(selected);
+        return null;
+      }
+      if (is(selected, "Group")) {
+        const value = selected.categoryValueRef;
+        for (const e of walk(definitions))
+          if (inGroup(e, value))
+            e.categoryValueRef = e.categoryValueRef.filter((v) => v !== value);
+        selected.$parent.artifacts = selected.$parent.artifacts.filter(
+          (a) => a !== selected,
+        );
+        removeGroupIfEmpty(definitions, value);
+        return null;
+      }
+      const affectedGroups = [
+        ...new Set(
+          walk(definitions)
+            .filter((e) => e === selected || e.$parent === selected)
+            .flatMap((e) => groupValues(e)),
+        ),
+      ];
       assert(!is(selected, "Process"), "Delete its pool to remove a process.");
       if (is(selected, "SequenceFlow")) {
         removeFlow(selected);
@@ -543,6 +893,13 @@ export function mutate(definitions, action) {
           (e) => e !== selected.processRef,
         );
       }
+      for (const e of walk(definitions))
+        if (
+          (is(e, "DataInputAssociation") || is(e, "DataOutputAssociation")) &&
+          removed.has(dataOf(e))
+        )
+          removeDataAssociation(e);
+      for (const value of affectedGroups) removeGroupIfEmpty(definitions, value);
       if (reconnect && !sequenceError(...reconnect)) {
         const flow = addFlow(reconnect[0].$parent, ...reconnect, branch);
         if (wasDefault) reconnect[0].default = flow;

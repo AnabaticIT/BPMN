@@ -1,4 +1,5 @@
 import {
+  inGroup,
   allLanes,
   collaboration,
   create,
@@ -24,6 +25,32 @@ export function layout(definitions) {
       .filter((e) => isDIShape(e))
       .map((e) => [e.bpmnElement?.id, e]),
   );
+  // Other tools record group membership only geometrically. On import, the
+  // steps drawn inside a group become its members.
+  for (const group of walk(definitions).filter((e) => is(e, "Group"))) {
+    if (!group.categoryValueRef) {
+      const category = create("Category", { name: "Groups" }, definitions);
+      const value = create("CategoryValue", { value: "" }, category);
+      category.get("categoryValue").push(value);
+      definitions.rootElements.push(category);
+      group.categoryValueRef = value;
+    }
+    const value = group.categoryValueRef;
+    const frame = oldShapes.get(group.id)?.bounds;
+    if (!frame || walk(definitions).some((e) => inGroup(e, value))) continue;
+    for (const node of group.$parent.flowElements || []) {
+      const b = oldShapes.get(node.id)?.bounds;
+      if (
+        b &&
+        is(node, "FlowNode") &&
+        b.x >= frame.x &&
+        b.y >= frame.y &&
+        b.x + b.width <= frame.x + frame.width &&
+        b.y + b.height <= frame.y + frame.height
+      )
+        node.get("categoryValueRef").push(value);
+    }
+  }
   function scopeLayout(scope, originX, originY, asPool = false) {
     if (scopeCache.has(scope)) return scopeCache.get(scope);
     let failure;
@@ -50,10 +77,9 @@ export function layout(definitions) {
       ...(scope.flowElements || []).filter(
         (e) => !is(e, "SequenceFlow") && !is(e, "DataObject"),
       ),
-      ...(scope.artifacts || []).filter(
-        (e) => is(e, "TextAnnotation") || is(e, "Group"),
-      ),
+      ...(scope.artifacts || []).filter((e) => is(e, "TextAnnotation")),
     ].filter((e) => !is(e, "BoundaryEvent"));
+    const groups = (scope.artifacts || []).filter((e) => is(e, "Group"));
     if (nodes.length > 250)
       throw new Error(
         "Use subprocesses to keep each process scope under 250 elements.",
@@ -61,19 +87,40 @@ export function layout(definitions) {
     const boundaries = (scope.flowElements || []).filter((e) =>
       is(e, "BoundaryEvent"),
     );
+    // Data associations live inside their activity or event. A view with
+    // explicit ends lets them be placed and routed like other connections.
+    const inScope = new Set(scope.flowElements || []);
+    const dataEdges = (scope.flowElements || []).flatMap((owner) =>
+      [
+        ...(owner.dataInputAssociations || []),
+        ...(owner.dataInputAssociation || []),
+        ...(owner.dataOutputAssociations || []),
+        ...(owner.dataOutputAssociation || []),
+      ]
+        .map((a) => {
+          const input = is(a, "DataInputAssociation");
+          const source = input ? a.sourceRef?.[0] : owner,
+            target = input ? owner : a.targetRef;
+          return inScope.has(source) && inScope.has(target)
+            ? Object.create(a, {
+                sourceRef: { value: source },
+                targetRef: { value: target },
+                __real: { value: a },
+              })
+            : null;
+        })
+        .filter(Boolean),
+    );
     const edges = [
       ...(scope.flowElements || []).filter((e) => is(e, "SequenceFlow")),
       ...(scope.artifacts || []).filter((e) => is(e, "Association")),
+      ...dataEdges,
     ];
     const sizes = new Map();
     for (const node of nodes) {
-      if (!profile(node) && !is(node, "Group"))
+      if (!profile(node))
         throw new Error(
           `Automatic layout does not yet support ${node.$type}. The original file has not been replaced.`,
-        );
-      if (is(node, "Group"))
-        throw new Error(
-          "BPMN groups are not yet supported by automatic layout. Remove the group in the source tool before importing.",
         );
       if (is(node, "SubProcess") && node.flowElements?.length) {
         const nested = scopeLayout(node, 0, 0);
@@ -385,6 +432,48 @@ export function layout(definitions) {
         }
       }
     }
+    // A group frames its members once everything else is placed. Groups are
+    // visual only, so lines may pass through them.
+    for (const group of groups) {
+      const value = group.categoryValueRef;
+      const members = localShapes.filter(
+        (r) =>
+          value &&
+          (inGroup(r.element, value) ||
+            inGroup(r.element.attachedToRef, value)),
+      );
+      const boxes = members.flatMap((r) => [r, ...(r.label ? [r.label] : [])]);
+      const name = value?.value || "";
+      const [lw, lh] = name ? labelDimensions(name, true) : [0, 0];
+      const frame = boxes.length
+        ? {
+            x: Math.min(...boxes.map((b) => b.x)) - 20,
+            y: Math.min(...boxes.map((b) => b.y)) - 20 - lh,
+            right: Math.max(...boxes.map((b) => b.x + b.width)) + 20,
+            bottom: Math.max(...boxes.map((b) => b.y + b.height)) + 20,
+          }
+        : {
+            x: leftPadding,
+            y: contentTop + 10,
+            right: leftPadding + 160,
+            bottom: contentTop + 90,
+          };
+      const shape = {
+        element: group,
+        x: Math.round(frame.x / 10) * 10,
+        y: Math.round(frame.y / 10) * 10,
+        width: Math.round((frame.right - frame.x) / 10) * 10,
+        height: Math.round((frame.bottom - frame.y) / 10) * 10,
+      };
+      if (name)
+        shape.label = {
+          x: shape.x + 10,
+          y: shape.y + 5,
+          width: lw,
+          height: lh,
+        };
+      localShapes.push(shape);
+    }
     const offsetShape = (s, x, y) => {
       const out = { ...s, x: s.x + x, y: s.y + y };
       if (s.label)
@@ -490,7 +579,8 @@ export function layout(definitions) {
     (s) =>
       !is(s.element, "Participant") &&
       !is(s.element, "Lane") &&
-      !is(s.element, "SubProcess"),
+      !is(s.element, "SubProcess") &&
+      !is(s.element, "Group"),
   );
   if (c?.messageFlows?.length) {
     const right = Math.max(...shapes.map((s) => s.x + s.width)) + 300;
@@ -629,7 +719,7 @@ export function layout(definitions) {
   for (const e of connections) {
     const di = moddle.create("bpmndi:BPMNEdge", {
       id: `DI_${e.element.id}`,
-      bpmnElement: e.element,
+      bpmnElement: e.element.__real || e.element,
       waypoint: e.points.map((p) => moddle.create("dc:Point", p)),
     });
     if (e.label) di.label = labelDI(e.label);

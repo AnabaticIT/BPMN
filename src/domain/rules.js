@@ -45,6 +45,27 @@ export const PROFILES = {
     outgoing: true,
     size: [140, 80],
   },
+  CallActivity: {
+    label: "Call activity",
+    shape: "task",
+    incoming: true,
+    outgoing: true,
+    size: [140, 80],
+  },
+  Transaction: {
+    label: "Transaction",
+    shape: "subprocess",
+    incoming: true,
+    outgoing: true,
+    size: [180, 100],
+  },
+  AdHocSubProcess: {
+    label: "Ad-hoc subprocess",
+    shape: "subprocess",
+    incoming: true,
+    outgoing: true,
+    size: [180, 100],
+  },
   SubProcess: {
     label: "Subprocess",
     shape: "subprocess",
@@ -90,6 +111,7 @@ export const PROFILES = {
   DataObjectReference: { label: "Data object", shape: "data", size: [40, 60] },
   DataStoreReference: { label: "Data store", shape: "data", size: [60, 60] },
   TextAnnotation: { label: "Annotation", shape: "annotation", size: [180, 80] },
+  Group: { label: "Group", shape: "group" },
   Participant: { label: "Pool", shape: "pool" },
   Lane: { label: "Swimlane", shape: "lane" },
   SequenceFlow: { label: "Sequence flow", shape: "connection" },
@@ -108,11 +130,79 @@ export function profile(element) {
           : null)
   );
 }
+export const hasDefinition = (e, name) =>
+  (e?.eventDefinitions || []).some((d) => is(d, `${name}EventDefinition`));
+// Event definitions BPMN 2.0 allows for each event position (OMG BPMN 2.0.2,
+// tables 10.84-10.93). The editor offers exactly these.
+export function eventOptions(e) {
+  if (is(e, "StartEvent")) {
+    const scope = e.$parent;
+    if (is(scope, "SubProcess") && scope.triggeredByEvent)
+      return [
+        "Message",
+        "Timer",
+        "Signal",
+        "Conditional",
+        "Error",
+        "Escalation",
+        "Compensate",
+      ];
+    if (is(scope, "SubProcess")) return [""];
+    return ["", "Message", "Timer", "Signal", "Conditional"];
+  }
+  if (is(e, "EndEvent")) {
+    const options = [
+      "",
+      "Message",
+      "Signal",
+      "Error",
+      "Escalation",
+      "Terminate",
+      "Compensate",
+    ];
+    if (is(e.$parent, "Transaction")) options.push("Cancel");
+    return options;
+  }
+  if (is(e, "IntermediateThrowEvent"))
+    return ["", "Message", "Signal", "Escalation", "Compensate", "Link"];
+  if (is(e, "BoundaryEvent")) {
+    const options = [
+      "Timer",
+      "Message",
+      "Error",
+      "Escalation",
+      "Signal",
+      "Conditional",
+      "Compensate",
+    ];
+    if (is(e.attachedToRef, "Transaction")) options.push("Cancel");
+    return options;
+  }
+  if (is(e, "IntermediateCatchEvent"))
+    return ["Timer", "Message", "Signal", "Conditional", "Link"];
+  return [];
+}
+// Interrupting applies to boundary events and event-subprocess starts. Error,
+// cancel and compensation triggers always interrupt.
+export function canInterrupt(e) {
+  const fixed = ["Error", "Cancel", "Compensate"].some((d) =>
+    hasDefinition(e, d),
+  );
+  if (is(e, "BoundaryEvent")) return !fixed;
+  return (
+    is(e, "StartEvent") &&
+    is(e.$parent, "SubProcess") &&
+    e.$parent.triggeredByEvent &&
+    !fixed
+  );
+}
 export const displayName = (e) =>
-  e?.name ||
-  (is(e, "TextAnnotation") ? e.text : "") ||
-  profile(e)?.label ||
-  kind(e);
+  is(e, "Group")
+    ? e.categoryValueRef?.value || "Group"
+    : e?.name ||
+      (is(e, "TextAnnotation") ? e.text : "") ||
+      profile(e)?.label ||
+      kind(e);
 export function sequenceError(source, target) {
   if (!is(source, "FlowNode") || !is(target, "FlowNode"))
     return "Sequence flows connect process steps.";
@@ -126,6 +216,14 @@ export function sequenceError(source, target) {
     return "Start and boundary events have no incoming sequence flows.";
   if (source.triggeredByEvent || target.triggeredByEvent)
     return "Event subprocesses do not connect to sequence flows.";
+  if (source.isForCompensation || target.isForCompensation)
+    return "Compensation handlers are reached through a compensation boundary event, not sequence flows.";
+  if (is(source, "IntermediateThrowEvent") && hasDefinition(source, "Link"))
+    return "A link throw event continues at its paired link catch event; it has no outgoing sequence flow.";
+  if (is(target, "IntermediateCatchEvent") && hasDefinition(target, "Link"))
+    return "A link catch event continues from its paired link throw event; it has no incoming sequence flow.";
+  if (is(target, "StartEvent") || is(target, "BoundaryEvent"))
+    return "Start and boundary events have no incoming sequence flows.";
   if (
     is(source, "BoundaryEvent") &&
     source.eventDefinitions?.some((e) => is(e, "CompensateEventDefinition"))

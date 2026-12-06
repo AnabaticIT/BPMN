@@ -31,7 +31,7 @@ function overlapColinear([a, b], [c, d]) {
 }
 export function metrics(g) {
   const out = { overlaps: [], labelHits: [], edgeThroughShape: [], nonOrthogonal: 0, crossings: 0, colinear: 0, bends: 0 };
-  const nodes = g.shapes.filter((s) => is(s.element, "FlowNode") || is(s.element, "Artifact") || is(s.element, "DataObjectReference") || is(s.element, "DataStoreReference"));
+  const nodes = g.shapes.filter((s) => !is(s.element, "Group")).filter((s) => is(s.element, "FlowNode") || is(s.element, "Artifact") || is(s.element, "DataObjectReference") || is(s.element, "DataStoreReference"));
   const flowish = nodes.filter((s) => !is(s.element, "SubProcess") || !s.element.flowElements?.length);
   for (let i = 0; i < flowish.length; i++)
     for (let j = i + 1; j < flowish.length; j++) {

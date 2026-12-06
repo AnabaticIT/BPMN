@@ -71,7 +71,7 @@ export function backEdges(nodes, edges, hostOf) {
 
 export function place({
   nodes: allNodes,
-  edges,
+  edges: givenEdges,
   boundaries,
   rows,
   inLane,
@@ -83,6 +83,27 @@ export function place({
   laneMinHeight,
 }) {
   const hostOf = (e) => (is(e, "BoundaryEvent") ? e.attachedToRef : e);
+  // A compensation handler hangs off its boundary event through an
+  // association; for placement it behaves like an exception path.
+  const edges = [
+    ...givenEdges,
+    ...givenEdges
+      .filter(
+        (e) =>
+          is(e, "Association") &&
+          is(e.sourceRef, "BoundaryEvent") &&
+          e.targetRef?.isForCompensation,
+      )
+      .map((e) =>
+        Object.create(e, {
+          $type: { value: "bpmn:SequenceFlow" },
+          $instanceOf: {
+            value: (t) => t === "bpmn:SequenceFlow" || t === "bpmn:FlowElement",
+          },
+          name: { value: undefined },
+        }),
+      ),
+  ];
   // A simple return chain (split -> steps -> earlier step) is placed after
   // everything else, right to left, ending under or over the step it
   // revisits so the final return is one straight vertical line.
@@ -115,6 +136,9 @@ export function place({
     hostOf,
   );
   for (const id of chainEdges) returns.add(id);
+  const returnTargets = new Set(
+    edges.filter((e) => returns.has(e.id)).map((e) => e.targetRef),
+  );
   const ids = new Set(flowNodes.map((n) => n.id));
   const forward = edges.filter(
     (e) =>
@@ -162,7 +186,7 @@ export function place({
   for (const a of artifacts) {
     const link = edges.find(
       (e) =>
-        is(e, "Association") &&
+        !is(e, "SequenceFlow") &&
         ((e.sourceRef === a && ids.has(e.targetRef?.id)) ||
           (e.targetRef === a && ids.has(e.sourceRef?.id))),
     );
@@ -350,9 +374,13 @@ export function place({
         (n) => !is(n, "FlowNode") && laneOfNode.get(n) === lane,
       )) {
         const anchor = anchorOf.get(n);
-        let t = anchor && track.has(anchor) ? track.get(anchor) - 1 : -1;
+        // A return path arrives at its target from above or below; keep
+        // the artifact on the other side of a target that has one.
+        const below = anchor && returnTargets.has(anchor);
+        const step = below ? 1 : -1;
+        let t = anchor && track.has(anchor) ? track.get(anchor) + step : -1;
         const near = placed.filter((m) => overlap(m, n));
-        while (near.some((m) => track.get(m) === t)) t--;
+        while (near.some((m) => track.get(m) === t)) t += step;
         track.set(n, t);
         placed.push(n);
       }

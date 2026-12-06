@@ -14,8 +14,15 @@ import {
   Timer,
   CircleDashed,
   Type,
+  Database,
+  SquareDashed,
+  Zap,
+  SquareStack,
+  ArrowRightToLine,
 } from "lucide-react";
-const EndEventIcon = (props) => <Circle {...props} style={{ strokeWidth: 3 }} />;
+const EndEventIcon = (props) => (
+  <Circle {...props} style={{ strokeWidth: 3 }} />
+);
 const groups = [
   [
     "FLOW",
@@ -30,18 +37,28 @@ const groups = [
     ],
   ],
   [
+    "ACTIVITIES",
+    [
+      ["SubProcess", "Subprocess", SquarePlus],
+      ["EventSubProcess", "Event subprocess", Zap],
+      ["Transaction", "Transaction", SquareStack],
+      ["CallActivity", "Call activity", ArrowRightToLine],
+    ],
+  ],
+  [
     "STRUCTURE",
     [
       ["Participant", "Pool", PanelLeft],
       ["Lane", "Swimlane", Rows3],
-      ["SubProcess", "Subprocess", SquarePlus],
     ],
   ],
   [
-    "DATA",
+    "DATA AND ARTIFACTS",
     [
       ["DataObjectReference", "Data object", File],
+      ["DataStoreReference", "Data store", Database],
       ["TextAnnotation", "Annotation", Braces],
+      ["Group", "Group", SquareDashed],
     ],
   ],
 ];
@@ -62,13 +79,22 @@ export function Palette({ selected, busy, onAdd, onLibrary, onNew }) {
                 className="element-button"
                 aria-label={name}
                 disabled={
-                  busy || (kind === "BoundaryEvent" && !selected?.isActivity)
+                  busy ||
+                  (kind === "BoundaryEvent" && !selected?.isActivity) ||
+                  (kind === "Group" &&
+                    !(
+                      selected?.isFlowNode && selected.kind !== "BoundaryEvent"
+                    ))
                 }
                 onClick={() => onAdd(kind)}
                 title={
                   kind === "BoundaryEvent"
                     ? "Attach a boundary event to a selected activity"
-                    : `Add ${name.toLowerCase()} at the selected insertion point`
+                    : kind === "Group"
+                      ? "Start a group around the selected step"
+                      : kind === "EventSubProcess"
+                        ? "Add an event subprocess to the selected step's process"
+                        : `Add ${name.toLowerCase()} at the selected insertion point`
                 }
               >
                 <Icon size={21} />
