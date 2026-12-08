@@ -200,11 +200,9 @@ test("long revision chains keep their return separate from the forward arrow aft
   await page
     .getByRole("button", { name: "Add next step", exact: true })
     .click();
+  // One step after the review keeps the revision run next to its
+  // decision, so the run is laid out back under the review.
   await ready(page, 8);
-  await page
-    .getByRole("button", { name: "Add next step", exact: true })
-    .click();
-  await ready(page, 9);
   await page
     .locator(
       '.djs-shape[data-element-id^="UserTask_"]:not([data-element-id$="_label"])',
@@ -215,7 +213,7 @@ test("long revision chains keep their return separate from the forward arrow aft
   await page
     .getByRole("button", { name: "Add next step", exact: true })
     .click();
-  await ready(page, 10);
+  await ready(page, 9);
   const assertReturn = async () => {
     const result = await page.evaluate((review) => {
       const library = JSON.parse(localStorage.getItem("bpmn-studio:v1"));
@@ -281,10 +279,10 @@ test("long revision chains keep their return separate from the forward arrow aft
   await page
     .getByRole("button", { name: "Add next step", exact: true })
     .click();
-  await ready(page, 11);
+  await ready(page, 10);
   await assertReturn();
   await page.reload();
-  await ready(page, 11);
+  await ready(page, 10);
   await assertReturn();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
