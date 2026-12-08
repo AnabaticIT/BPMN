@@ -221,7 +221,11 @@ export function makeRouter(
       if (
         mine &&
         !mine.straight &&
-        siblings.some((e) => e.straight) &&
+        siblings.some(
+          (e) =>
+            e.straight &&
+            e.target.y + e.target.height / 2 === source.y + source.height / 2,
+        ) &&
         clearFace(source, 3)
       ) {
         sourceSide = 3;

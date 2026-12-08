@@ -257,7 +257,7 @@ export function place(input) {
   const extentRight = (n) =>
     sideLabel(n) ? 0 : Math.max(0, (labelSize(n)[0] - sizes.get(n.id)[0]) / 2);
   const widthOf = (n) => sizes.get(n.id)[0] + extentLeft(n) + extentRight(n);
-  // Horizontal spacing rules shared by the grid and the final solve.
+  // Horizontal spacing between columns.
   const gap = 70 + density * 40;
   const boundaryRight = (host, source) => {
     const i = boundaries
@@ -265,17 +265,6 @@ export function place(input) {
       .indexOf(source);
     return 20 + i * 60 + 40;
   };
-  const edgeOffset = (e) => {
-    const u = hostOf(e.sourceRef),
-      v = e.targetRef;
-    const labelRoom = e.name ? labelSize(e, true)[0] + 40 : 0;
-    const from = is(e.sourceRef, "BoundaryEvent")
-      ? boundaryRight(u, e.sourceRef) + 30
-      : sizes.get(u.id)[0] + Math.max(gap, labelRoom) + extentRight(u);
-    return from + extentLeft(v);
-  };
-  const trackGap = (u, v) =>
-    sizes.get(u.id)[0] + extentRight(u) + gap / 2 + 10 + extentLeft(v);
   // Branch keys: the path of sibling positions from a start event in a
   // depth-first walk. The walk also fixes each node's parent, the step whose
   // row it continues or branches from.
@@ -349,9 +338,13 @@ export function place(input) {
   };
   // Cells a flow from u needs to reach v on track t, straight from the
   // side of u when they share a track, else down or up from u first.
+  // The grid column a node occupies: its rank, or its gateway's column
+  // for a branch step that sits right under the gateway.
+  const column = new Map();
+  const col = (n) => column.get(n) ?? rank.get(n);
   const pathFree = (u, v, t, e, vertical = true) => {
     const lane = laneOfNode.get(v),
-      ru = rank.get(u),
+      ru = col(u),
       rv = rank.get(v);
     for (let r = ru + 1; r < rv; r++) if (takenBy(lane, t, r, e)) return false;
     if (laneOfNode.get(u) !== lane || track.get(u) === t) return true;
@@ -363,6 +356,75 @@ export function place(input) {
   };
   // The nearest free track from `from` down; a track whose line would have
   // to pass another step is used only when no other track is free.
+  // A step can sit in the column of the step before it, reached by one
+  // straight vertical line: the first branch below a gateway in the same
+  // lane, or the next step when it is in another lane and the column is
+  // clear between them. The rest of its route continues to the right.
+  const sitsUnder = (v, u, e, lane, r, t, from) => {
+    if (!u || is(e.sourceRef, "BoundaryEvent") || r !== col(u) + 1)
+      return false;
+    if (
+      [...column.keys()].some((n) => hostOf(parentEdge.get(n).sourceRef) === u)
+    )
+      return false;
+    const c = col(u),
+      home = laneOfNode.get(u);
+    if (home === lane) return is(u, "Gateway") && t > track.get(u);
+    if (t !== from) return false;
+    const down = home < lane;
+    const clear = (l, test) =>
+      ![...cells[l].entries()].some(
+        ([k, n]) =>
+          isNode(n) && +k.split(":")[1] === c && test(+k.split(":")[0]),
+      );
+    for (let l = Math.min(home, lane) + 1; l < Math.max(home, lane); l++)
+      if (!clear(l, () => true)) return false;
+    // Return chain steps take their columns later, from the step they
+    // revisit; a run that starts in this column, in a lane the line
+    // crosses or ends in, would sit on the line.
+    if (
+      [...chain].some((n) => {
+        const back = (n.outgoing || []).find(
+          (f) => chainEdges.has(f.id) && !chain.has(f.targetRef),
+        );
+        return (
+          back &&
+          (back.targetRef === v || col(back.targetRef) === c) &&
+          laneOfNode.get(n) >= Math.min(home, lane) &&
+          laneOfNode.get(n) <= Math.max(home, lane)
+        );
+      })
+    )
+      return false;
+    // A step still to be placed in this column, in a lane the line crosses
+    // or ends in, would have to sit on the line.
+    const low = Math.min(home, lane),
+      high = Math.max(home, lane);
+    if (
+      flowNodes.some(
+        (n) =>
+          n !== v &&
+          !track.has(n) &&
+          rank.get(n) === c &&
+          laneOfNode.get(n) >= low &&
+          laneOfNode.get(n) <= high,
+      )
+    )
+      return false;
+    return (
+      clear(home, (s) => (down ? s > track.get(u) : s < track.get(u))) &&
+      clear(lane, (s) => (down ? s < t : s > t))
+    );
+  };
+  // Straight vertical lines from a step to the step under or over it in
+  // its column. No other step may be placed across them.
+  const verticals = [];
+  const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
+  const onVertical = (lane, t, c) =>
+    verticals.some(
+      (x) =>
+        x.c === c && before(x.top, [lane, t]) && before([lane, t], x.bottom),
+    );
   const findTrack = (lane, r, from, u, v, e) => {
     const last =
       Math.max(from, ...[...cells[lane].keys()].map((k) => +k.split(":")[0])) +
@@ -383,11 +445,16 @@ export function place(input) {
       for (let s = r + 1; s < reach; s++) if (cell(lane, t, s)) return false;
       return true;
     };
+    const canSitUnder = (t) => sitsUnder(v, u, e, lane, r, t, from);
+    const slotFree = (t) =>
+      canSitUnder(t)
+        ? !cell(lane, t, col(u)) && !onVertical(lane, t, col(u))
+        : !takenBy(lane, t, r, e) && !onVertical(lane, t, r);
     for (const strict of [true, false])
       for (const vertical of [true, false])
         for (let t = from; t <= last; t++)
           if (
-            !takenBy(lane, t, r, e) &&
+            slotFree(t) &&
             (!u || pathFree(u, v, t, e, vertical)) &&
             (!strict || outFree(t))
           )
@@ -407,22 +474,27 @@ export function place(input) {
       r = rank.get(v);
     const e = parentEdge.get(v);
     const u = e && hostOf(e.sourceRef);
-    const t =
+    // An exception path starts below its activity.
+    const start =
       u && laneOfNode.get(u) === lane
-        ? // An exception path starts below its activity.
-          findTrack(
-            lane,
-            r,
-            track.get(u) + (is(e.sourceRef, "BoundaryEvent") ? 1 : 0),
-            u,
-            v,
-            e,
-          )
-        : findTrack(lane, r, 0, u, v, e);
+        ? track.get(u) + (is(e.sourceRef, "BoundaryEvent") ? 1 : 0)
+        : 0;
+    const t = findTrack(lane, r, start, u, v, e);
     track.set(v, t);
-    cells[lane].set(`${t}:${r}`, v);
-    if (u && laneOfNode.get(u) === lane)
-      reserve(lane, t, rank.get(u) + (track.get(u) === t ? 1 : 0), r - 1, e);
+    // The nearest branch below a gateway sits right under it, reached by
+    // one straight line down; the rest of the branch continues right.
+    if (sitsUnder(v, u, e, lane, r, t, start) && !cell(lane, t, col(u))) {
+      column.set(v, col(u));
+      const ends = [
+        [laneOfNode.get(u), track.get(u)],
+        [lane, t],
+      ].sort((a, b) => (before(a, b) ? -1 : 1));
+      verticals.push({ c: col(u), top: ends[0], bottom: ends[1] });
+    }
+    const c = col(v);
+    cells[lane].set(`${t}:${c}`, v);
+    if (u && laneOfNode.get(u) === lane && c === r)
+      reserve(lane, t, col(u) + (track.get(u) === t ? 1 : 0), r - 1, e);
     // The main route out of v keeps its track up to its next step, so
     // steps placed before that step stay off the line.
     const next = lineOut(v).filter(
@@ -432,7 +504,7 @@ export function place(input) {
     );
     const main = next.find((f) => parentEdge.get(f.targetRef) === f);
     if (main && main === lineOut(v)[0])
-      reserve(lane, t, r + 1, rank.get(main.targetRef) - 1, main);
+      reserve(lane, t, c + 1, rank.get(main.targetRef) - 1, main);
     else if (!lineOut(v).some((f) => parentEdge.get(f.targetRef) === f))
       // A step whose flows all merge into steps placed through other
       // routes keeps its line to the nearest of them clear.
@@ -441,8 +513,8 @@ export function place(input) {
         .slice(0, 1)) {
         const to = rank.get(f.targetRef) - 1;
         let free = true;
-        for (let s = r + 1; s <= to; s++) if (cell(lane, t, s)) free = false;
-        if (free) reserve(lane, t, r + 1, to, f);
+        for (let s = c + 1; s <= to; s++) if (cell(lane, t, s)) free = false;
+        if (free) reserve(lane, t, c + 1, to, f);
       }
   }
   // A return path arrives at its target from above or below; an artifact
@@ -469,130 +541,68 @@ export function place(input) {
       ),
     ].sort((a, b) => a - b),
   );
-  // Horizontal constraints: left(v) >= left(u) + d.
+  // Horizontal positions: one column per grid column, shared by every row
+  // and lane, so steps in a column sit on one vertical center line. A
+  // column is as wide as its widest step and label; the gap after it fits
+  // the widest label of a flow leaving it.
   const x = new Map();
-  const constraints = new Map(nodes.map((n) => [n, []]));
-  const add = (u, v, d) => constraints.get(v).push([u, d]);
-  for (const e of forward) add(hostOf(e.sourceRef), e.targetRef, edgeOffset(e));
-  for (let lane = 0; lane < rows.length; lane++)
-    for (const t of laneTracks[lane]) {
-      const list = nodes
-        .filter((n) => laneOfNode.get(n) === lane && track.get(n) === t)
-        .sort(
-          (a, b) =>
-            rank.get(a) - rank.get(b) ||
-            Number(is(b, "FlowNode")) - Number(is(a, "FlowNode")),
-        );
-      for (let i = 1; i < list.length; i++)
-        add(list[i - 1], list[i], trackGap(list[i - 1], list[i]));
-    }
-  for (const a of artifacts) {
-    const anchor = anchorOf.get(a);
-    if (anchor)
-      add(anchor, a, (sizes.get(anchor.id)[0] - sizes.get(a.id)[0]) / 2);
+  const colOf = (n) => col(is(n, "FlowNode") ? n : anchorOf.get(n) || n);
+  const lastCol = Math.max(0, ...nodes.map(colOf));
+  // Per column: half the widest shape, and how far labels reach past it.
+  const half = Array(lastCol + 1).fill(-1),
+    reachLeft = Array(lastCol + 1).fill(0),
+    reachRight = Array(lastCol + 1).fill(0);
+  for (const n of nodes) {
+    const c = colOf(n),
+      w = sizes.get(n.id)[0];
+    half[c] = Math.max(half[c], w / 2);
   }
-  // Longest path over the constraint graph, in rank order.
-  const sorted = nodes.toSorted(
-    (a, b) =>
-      rank.get(a) - rank.get(b) ||
-      Number(is(b, "FlowNode")) - Number(is(a, "FlowNode")),
-  );
-  const solve = () => {
-    for (const n of nodes) x.set(n, left + extentLeft(n));
-    for (let pass = 0; pass < nodes.length + 1; pass++) {
-      let changed = false;
-      for (const v of sorted)
-        for (const [u, d] of constraints.get(v)) {
-          const want = grid(x.get(u) + d);
-          if (want > x.get(v)) {
-            x.set(v, want);
-            changed = true;
-          }
-        }
-      if (!changed) break;
-    }
+  for (const n of nodes) {
+    const c = colOf(n),
+      w = sizes.get(n.id)[0];
+    reachLeft[c] = Math.max(reachLeft[c], w / 2 + extentLeft(n) - half[c]);
+    let right = w / 2 + extentRight(n);
+    const own = boundaries.filter((b) => b.attachedToRef === n);
+    if (own.length)
+      right = Math.max(right, boundaryRight(n, own.at(-1)) + 30 - w / 2 - gap);
+    reachRight[c] = Math.max(reachRight[c], right - half[c]);
+  }
+  // Every pair of neighbouring columns is the same distance apart: the
+  // widest gap any pair needs for its labels.
+  const used = [...half.keys()].filter((c) => half[c] >= 0);
+  let spacing = gap;
+  for (let i = 1; i < used.length; i++)
+    spacing = Math.max(
+      spacing,
+      reachRight[used[i - 1]] + reachLeft[used[i]] + 10,
+    );
+  // A flow's name needs the gap only when it labels a line along a row;
+  // a branch that drops to another row carries its name beside the drop.
+  const alongRow = (e) => {
+    const u = hostOf(e.sourceRef),
+      v = e.targetRef;
+    return (
+      laneOfNode.get(u) === laneOfNode.get(v) && track.get(u) === track.get(v)
+    );
   };
-  solve();
-  // A flow between rows needs a vertical channel between its ends. When the
-  // rows in between have no gap there, move the target past the obstruction.
-  const rowKeys = [];
-  rows.forEach((_, lane) =>
-    laneTracks[lane].forEach((t) => rowKeys.push(`${lane}:${t}`)),
-  );
-  const row = (n) => rowKeys.indexOf(`${laneOfNode.get(n)}:${track.get(n)}`);
-  const body = (n) => [x.get(n), x.get(n) + sizes.get(n.id)[0]];
-  for (let round = 0; round < 6; round++) {
-    let moved = false;
-    for (const e of forward) {
-      const u = hostOf(e.sourceRef),
-        v = e.targetRef;
-      const ru = row(u),
-        rv = row(v);
-      if (Math.abs(ru - rv) < 2) continue;
-      const [lo, hi] = [Math.min(ru, rv), Math.max(ru, rv)];
-      const from = is(e.sourceRef, "BoundaryEvent")
-        ? x.get(u) + boundaryRight(u, e.sourceRef) - 20
-        : body(u)[1] + 20;
-      const to = body(v)[0] - 20;
-      const blocking = nodes
-        .filter((n) => row(n) > lo && row(n) < hi)
-        .map((n) => [
-          x.get(n) - extentLeft(n) - 10,
-          x.get(n) + widthOf(n) - extentLeft(n) + 10,
-        ])
-        .filter(([a, b]) => b > from && a < to)
-        .sort((a, b) => a[0] - b[0]);
-      let cursor = from,
-        open = false;
-      for (const [a, b] of blocking) {
-        if (a - cursor >= 20) {
-          open = true;
-          break;
-        }
-        cursor = Math.max(cursor, b);
-      }
-      if (open || to - cursor >= 20) continue;
-      // A branch can also drop straight down from the split's own face.
-      if (
-        laneOfNode.get(u) === laneOfNode.get(v) &&
-        !blocking.some(
-          ([a, b]) =>
-            a < x.get(u) + sizes.get(u.id)[0] / 2 &&
-            b > x.get(u) + sizes.get(u.id)[0] / 2,
-        )
-      )
-        continue;
-      add(u, v, cursor + 30 - x.get(u) + extentLeft(v));
-      moved = true;
-    }
-    if (!moved) break;
-    solve();
+  for (const e of forward)
+    if (
+      e.name &&
+      alongRow(e) &&
+      colOf(e.targetRef) > colOf(hostOf(e.sourceRef))
+    )
+      spacing = Math.max(spacing, labelSize(e, true)[0] + 40);
+  spacing = up(spacing);
+  const center = Array(lastCol + 1).fill(left);
+  let previous = null;
+  for (const c of used) {
+    center[c] =
+      previous === null
+        ? up(left + half[c] + reachLeft[c])
+        : up(center[previous] + half[previous] + spacing + half[c]);
+    previous = c;
   }
-  // Pull sources (other than starts) right, next to their successor.
-  for (const n of flowNodes)
-    if (!preds.get(n).length && !is(n, "StartEvent") && succs.get(n).length) {
-      const limit = Math.min(
-        ...succs
-          .get(n)
-          .map(
-            (e) =>
-              x.get(e.targetRef) -
-              (sizes.get(n.id)[0] + gap + extentLeft(e.targetRef)),
-          ),
-      );
-      const blockers = nodes.filter(
-        (m) =>
-          m !== n &&
-          laneOfNode.get(m) === laneOfNode.get(n) &&
-          track.get(m) === track.get(n) &&
-          x.get(m) > x.get(n),
-      );
-      const room = Math.min(
-        limit,
-        ...blockers.map((m) => x.get(m) - extentLeft(m) - gap - widthOf(n)),
-      );
-      if (room > x.get(n)) x.set(n, grid(room));
-    }
+  for (const n of nodes) x.set(n, center[colOf(n)] - sizes.get(n.id)[0] / 2);
   // Return chains, right to left from the step they revisit. Each claims
   // the stretch of its row from the split to its last step.
   const corridors = [];
@@ -623,25 +633,25 @@ export function place(input) {
     }
     const lane = laneOfNode.get(last);
     const at = new Map();
+    // Each step of the run takes the next column to the right, from the
+    // column of the step it revisits, while the columns are wide enough.
     at.set(
       last,
-      grid(
-        x.get(target) + sizes.get(target.id)[0] / 2 - sizes.get(last.id)[0] / 2,
-      ),
+      x.get(target) + sizes.get(target.id)[0] / 2 - sizes.get(last.id)[0] / 2,
     );
     for (let i = 1; i < run.length; i++) {
       const next = run[i - 1],
         n = run[i];
-      at.set(
-        n,
-        grid(
-          at.get(next) +
-            sizes.get(next.id)[0] +
-            extentRight(next) +
-            gap +
-            extentLeft(n),
-        ),
-      );
+      const min =
+        at.get(next) +
+        sizes.get(next.id)[0] +
+        extentRight(next) +
+        gap +
+        extentLeft(n);
+      const c = colOf(target) + i;
+      const aligned =
+        c <= lastCol ? center[c] - sizes.get(n.id)[0] / 2 : -Infinity;
+      at.set(n, aligned >= min ? aligned : grid(min));
     }
     const lo = Math.min(...run.map((n) => at.get(n) - extentLeft(n))) - gap / 2;
     let hi =

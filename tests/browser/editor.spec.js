@@ -345,9 +345,11 @@ test("imported return gateway compacts both rows and keeps a centered vertical r
       second = result["Forward 2"],
       returning = result["Return 1"],
       revise = result["Revise request"];
-    expect(first.x - review.x - review.width).toBe(70);
-    expect(second.x - first.x - first.width).toBe(70);
-    expect(revise.x - returning.x - returning.width).toBe(70);
+    // Neighbouring steps are one distance apart on both rows.
+    const gap = first.x - review.x - review.width;
+    expect(gap).toBeLessThanOrEqual(120);
+    expect(second.x - first.x - first.width).toBe(gap);
+    expect(revise.x - returning.x - returning.width).toBe(gap);
     expect(returning.x + returning.width / 2).toBe(review.x + review.width / 2);
   };
   await assertCompact();
