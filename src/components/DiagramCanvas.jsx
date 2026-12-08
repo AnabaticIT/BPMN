@@ -9,6 +9,9 @@ import Viewer from "bpmn-js/lib/NavigatedViewer";
 import SelectionModule from "diagram-js/lib/features/selection";
 import { LockKeyhole, Maximize, Minus, Plus, LoaderCircle } from "lucide-react";
 
+// Space, in screen pixels, kept between the fitted diagram and the viewport.
+const FIT_MARGIN = 24;
+
 export const DiagramCanvas = forwardRef(function DiagramCanvas(
   { doc, title, selectedId, onSelect, onAdd, busy, onError },
   ref,
@@ -24,9 +27,22 @@ export const DiagramCanvas = forwardRef(function DiagramCanvas(
     if (!viewer.current) return;
     const canvas = viewer.current.get("canvas");
     canvas.resized();
-    canvas.zoom("fit-viewport", "auto");
-    const current = canvas.zoom();
-    if (current > 1) canvas.zoom(1, "auto");
+    // diagram-js's own "fit-viewport" leaves no margin, so the pool edge and
+    // the rotated lane labels sit flush against the viewport and get clipped.
+    // Fit with a screen-space margin instead, never zooming past 100%.
+    const { inner, outer } = canvas.viewbox();
+    if (!inner.width || !inner.height || !outer.width || !outer.height) return;
+    const scale = Math.min(
+      1,
+      Math.max(0.05, outer.width - 2 * FIT_MARGIN) / inner.width,
+      Math.max(0.05, outer.height - 2 * FIT_MARGIN) / inner.height,
+    );
+    canvas.viewbox({
+      x: inner.x + inner.width / 2 - outer.width / scale / 2,
+      y: inner.y + inner.height / 2 - outer.height / scale / 2,
+      width: outer.width / scale,
+      height: outer.height / scale,
+    });
     setZoom(Math.round(canvas.zoom() * 100));
   }
   useImperativeHandle(ref, () => ({

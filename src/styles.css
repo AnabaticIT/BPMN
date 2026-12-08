@@ -414,7 +414,10 @@ p {
   right: 19px;
   bottom: 94px;
 }
-.djs-container {
+.djs-container,
+.djs-container svg:focus {
+  /* diagram-js makes the canvas SVG focusable for its keyboard shortcuts, so
+     browsers drew a thick black focus ring around the whole viewport. */
   outline: none !important;
 }
 .djs-container .djs-outline {
