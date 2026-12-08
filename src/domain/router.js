@@ -185,8 +185,25 @@ export function makeRouter(
       if (sy === ty) {
         const pick = [3, 1].find((s) => free(source, s) && free(target, s));
         if (pick !== undefined) return [pick, pick];
-      } else if (free(source, side) && free(target, (side + 2) % 4))
-        return [side, (side + 2) % 4];
+      } else {
+        // A return to a step on another row comes around into the step's
+        // right face, unless a line along its row already leaves there.
+        const rightUsed = plannedEdges.some(
+          (e) =>
+            (e.source === target || e.target === target) &&
+            e.source !== source &&
+            (e.source === target ? e.target : e.source).x > target.x &&
+            (e.source === target ? e.target : e.source).y <
+              target.y + target.height &&
+            (e.source === target ? e.target : e.source).y +
+              (e.source === target ? e.target : e.source).height >
+              target.y,
+        );
+        if (!rightUsed && free(source, side) && free(target, 0))
+          return [side, 0];
+        if (free(source, side) && free(target, (side + 2) % 4))
+          return [side, (side + 2) % 4];
+      }
     }
     // A gateway's branch to another row leaves the face toward that row,
     // and a merge from another row enters its gateway from that side, so

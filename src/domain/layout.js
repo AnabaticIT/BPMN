@@ -9,7 +9,7 @@ import {
   walk,
 } from "./model";
 import { dimensions, labelDimensions, profile } from "./rules";
-import { intersects, makeRouter } from "./router";
+import { compact, intersects, makeRouter } from "./router";
 import { place } from "./placement";
 
 const snap = (n) => Math.ceil(n / 20) * 20;
@@ -351,6 +351,76 @@ export function layout(definitions) {
         );
       const points = route(source, target);
       localConnections.push({ element: edge, points });
+    }
+    // A line that comes down (or up) beside a step and turns into its side
+    // drops in the middle of the gap before that step, not hard against it.
+    const segBox = (a, b) => ({
+      x: Math.min(a.x, b.x),
+      y: Math.min(a.y, b.y),
+      width: Math.abs(a.x - b.x),
+      height: Math.abs(a.y - b.y),
+    });
+    const overlapsLine = (box, own) =>
+      localConnections.some(
+        (c) =>
+          c !== own &&
+          c.element.targetRef !== own.element.targetRef &&
+          c.points.some((p, i) => {
+            if (!i) return false;
+            const q = c.points[i - 1],
+              other = segBox(q, p);
+            const vertical = box.width === 0;
+            if (vertical !== (other.width === 0)) return false;
+            return vertical
+              ? other.x === box.x &&
+                  other.y < box.y + box.height &&
+                  other.y + other.height > box.y
+              : other.y === box.y &&
+                  other.x < box.x + box.width &&
+                  other.x + other.width > box.x;
+          }),
+      );
+    for (const r of localConnections) {
+      const pts = r.points,
+        n = pts.length;
+      if (n < 4) continue;
+      const target = byId.get(r.element.targetRef?.id);
+      const [a, b, c] = [pts[n - 3], pts[n - 2], pts[n - 1]];
+      if (a.x !== b.x || b.y !== c.y || !target) continue;
+      const fromLeft = c.x === target.x;
+      if (!fromLeft && c.x !== target.x + target.width) continue;
+      const span = segBox(a, b);
+      // The nearest shape on the approach side whose rows the drop passes.
+      const blockers = localShapes.filter(
+        (s) =>
+          s !== target &&
+          s.y < span.y + span.height &&
+          s.y + s.height > span.y &&
+          (fromLeft ? s.x + s.width <= c.x : s.x >= c.x),
+      );
+      if (!blockers.length) continue;
+      const edge = fromLeft
+        ? Math.max(...blockers.map((s) => s.x + s.width))
+        : Math.min(...blockers.map((s) => s.x));
+      const mid = Math.round((edge + c.x) / 2 / 10) * 10;
+      if (mid === b.x || (fromLeft ? mid <= edge : mid >= edge)) continue;
+      const moved = pts.map((p) => ({ ...p }));
+      moved[n - 3].x = mid;
+      moved[n - 2].x = mid;
+      const pts2 = compact(moved);
+      const clear = pts2.every((p, i) => {
+        if (!i) return true;
+        const box = segBox(pts2[i - 1], p);
+        return (
+          ![...localShapes, ...localLabels].some(
+            (s) =>
+              s !== target &&
+              s.element !== r.element.sourceRef &&
+              intersects(box, s),
+          ) && !overlapsLine(box, r)
+        );
+      });
+      if (clear) r.points = pts2;
     }
     // Place labels after every line is known, including later-routed returns.
     // Text must not be laid over another connector or a subprocess title.

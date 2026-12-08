@@ -13,6 +13,9 @@
 - A gateway's first branch to a lower row sits straight under the gateway.
 - When the next step is in another lane, it sits straight above or below the step before it, joined by one vertical line, as long as no other step would sit on that line.
 - An event joined by a straight vertical line keeps its label at the lower left, off the line.
+- A return to a step on a lower or higher row comes around into the step's right side when nothing else uses it.
+- A line that drops beside a step and turns into it drops in the middle of the gap before the step.
+- Task boxes grow wider and taller to fit their names in the editor's font, so text no longer spills outside the box.
 
 ## 1.0.0 (2026-12-06)
 
