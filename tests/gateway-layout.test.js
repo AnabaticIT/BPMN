@@ -1,0 +1,235 @@
+import { expect, it } from "vitest";
+import { parseXML } from "../src/domain/model";
+import { layout } from "../src/domain/layout";
+
+// Small synthetic processes for gateway branching, loops and labels.
+// nodes: [id, type, name, lane]; flows: [source, target, name]
+function xml(nodes, flows, lanes = ["Lane A"]) {
+  const laneXml = lanes
+    .map(
+      (lane, i) =>
+        `<bpmn:lane id="Lane_${i}" name="${lane}">${nodes
+          .filter((n) => (n[3] || 0) === i)
+          .map((n) => `<bpmn:flowNodeRef>${n[0]}</bpmn:flowNodeRef>`)
+          .join("")}</bpmn:lane>`,
+    )
+    .join("");
+  const nodeXml = nodes
+    .map(([id, type, name]) => {
+      const incoming = flows
+        .map((f, i) =>
+          f[1] === id ? `<bpmn:incoming>F${i}</bpmn:incoming>` : "",
+        )
+        .join("");
+      const outgoing = flows
+        .map((f, i) =>
+          f[0] === id ? `<bpmn:outgoing>F${i}</bpmn:outgoing>` : "",
+        )
+        .join("");
+      return `<bpmn:${type} id="${id}" name="${name}">${incoming}${outgoing}</bpmn:${type}>`;
+    })
+    .join("");
+  const flowXml = flows
+    .map(
+      ([s, t, name], i) =>
+        `<bpmn:sequenceFlow id="F${i}" sourceRef="${s}" targetRef="${t}"${name ? ` name="${name}"` : ""} />`,
+    )
+    .join("");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" id="Defs" targetNamespace="https://example.com/test">
+  <bpmn:collaboration id="Collab"><bpmn:participant id="P" name="Team" processRef="Process" /></bpmn:collaboration>
+  <bpmn:process id="Process" isExecutable="false"><bpmn:laneSet id="LS">${laneXml}</bpmn:laneSet>${nodeXml}${flowXml}</bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram"><bpmndi:BPMNPlane id="Plane" bpmnElement="Collab" /></bpmndi:BPMNDiagram>
+</bpmn:definitions>`;
+}
+const run = async (...args) => layout(await parseXML(xml(...args)));
+const shapeOf = (g, id) => g.shapes.find((s) => s.element.id === id);
+const flowOf = (g, s, t) =>
+  g.connections.find(
+    (c) => c.element.sourceRef.id === s && c.element.targetRef.id === t,
+  );
+const cx = (r) => r.x + r.width / 2;
+const cy = (r) => r.y + r.height / 2;
+
+it("sends a branch to a lower row out of the gateway's bottom, beside its label", async () => {
+  const g = await run(
+    [
+      ["S", "startEvent", "Start"],
+      ["T1", "task", "Check request"],
+      ["G", "exclusiveGateway", "Request approved?"],
+      ["T2", "task", "Approve request"],
+      ["E1", "endEvent", "Approved"],
+      ["T3", "task", "Explain refusal"],
+      ["E2", "endEvent", "Refused"],
+    ],
+    [
+      ["S", "T1"],
+      ["T1", "G"],
+      ["G", "T2", "Yes"],
+      ["T2", "E1"],
+      ["G", "T3", "No"],
+      ["T3", "E2"],
+    ],
+  );
+  const gate = shapeOf(g, "G");
+  expect(flowOf(g, "G", "T2").points).toHaveLength(2);
+  const no = flowOf(g, "G", "T3");
+  expect(no.points[0]).toEqual({ x: cx(gate), y: gate.y + gate.height });
+  // The branch label sits next to the gateway, not along the far end.
+  expect(Math.abs(cx(no.label) - cx(gate))).toBeLessThan(120);
+  expect(no.label.y - (gate.y + gate.height)).toBeLessThan(80);
+  // The gateway's own label is to its lower left, clear of both faces.
+  expect(gate.label.x + gate.label.width).toBe(cx(gate) - 20);
+});
+
+it("runs a loop between steps on the same row above that row", async () => {
+  const g = await run(
+    [
+      ["S", "startEvent", "Start"],
+      ["A", "task", "Draft document"],
+      ["B", "task", "Review document"],
+      ["C", "task", "Record review"],
+      ["G", "exclusiveGateway", "Document ready?"],
+      ["E", "endEvent", "Done"],
+    ],
+    [
+      ["S", "A"],
+      ["A", "B"],
+      ["B", "C"],
+      ["C", "G"],
+      ["G", "E", "Yes"],
+      ["G", "A", "No"],
+    ],
+  );
+  const loop = flowOf(g, "G", "A").points;
+  const top = Math.min(...["A", "B", "C"].map((id) => shapeOf(g, id).y));
+  const gate = shapeOf(g, "G"),
+    a = shapeOf(g, "A");
+  expect(loop[0]).toEqual({ x: cx(gate), y: gate.y });
+  expect(loop.at(-1)).toEqual({ x: cx(a), y: a.y });
+  expect(loop).toHaveLength(4);
+  expect(loop[1].y).toBeLessThan(top);
+  // Nothing else crosses the row's straight line.
+  for (const [s, t] of [
+    ["A", "B"],
+    ["B", "C"],
+    ["C", "G"],
+    ["G", "E"],
+  ])
+    expect(flowOf(g, s, t).points).toHaveLength(2);
+});
+
+it("takes a branch that skips steps on its row over the top", async () => {
+  const g = await run(
+    [
+      ["S", "startEvent", "Start"],
+      ["G", "exclusiveGateway", "Extra checks needed?"],
+      ["A", "task", "Run first check"],
+      ["B", "task", "Run second check"],
+      ["J", "exclusiveGateway", ""],
+      ["E", "endEvent", "Checked"],
+    ],
+    [
+      ["S", "G"],
+      ["G", "A", "Yes"],
+      ["A", "B"],
+      ["B", "J"],
+      ["G", "J", "No"],
+      ["J", "E"],
+    ],
+  );
+  const gate = shapeOf(g, "G");
+  expect(flowOf(g, "G", "A").points).toHaveLength(2);
+  const skip = flowOf(g, "G", "J").points;
+  expect(skip[0]).toEqual({ x: cx(gate), y: gate.y });
+  const top = Math.min(...["A", "B"].map((id) => shapeOf(g, id).y));
+  expect(Math.max(...skip.slice(1, -1).map((p) => p.y))).toBeLessThan(top);
+});
+
+it("keeps a return step's row clear of other steps along its incoming line", async () => {
+  // The two return steps revisit different earlier steps; each line into a
+  // return step runs along its own row without passing through the other.
+  const g = await run(
+    [
+      ["S", "startEvent", "Start"],
+      ["A", "task", "Receive brief"],
+      ["B", "task", "Gather evidence"],
+      ["C", "task", "Hold review meeting"],
+      ["D", "task", "Confirm outcome"],
+      ["G1", "exclusiveGateway", "Resolved?"],
+      ["E", "endEvent", "Resolved"],
+      ["G2", "exclusiveGateway", "Next step?"],
+      ["R1", "task", "Prepare for meeting"],
+      ["R2", "task", "Prepare agreement"],
+    ],
+    [
+      ["S", "A"],
+      ["A", "B"],
+      ["B", "C"],
+      ["C", "D"],
+      ["D", "G1"],
+      ["G1", "E", "Yes"],
+      ["G1", "G2", "No"],
+      ["G2", "R1", "Meeting"],
+      ["R1", "B"],
+      ["G2", "R2", "Agreement"],
+      ["R2", "D"],
+    ],
+  );
+  for (const r of ["R1", "R2"]) {
+    const into = g.connections.find((c) => c.element.targetRef.id === r);
+    // Down from the gateway, then straight along the return row.
+    expect(into.points).toHaveLength(3);
+    const row = cy(shapeOf(g, r));
+    const last = into.points.at(-1);
+    expect(last.y).toBe(row);
+    const from = into.points.at(-2);
+    expect(from.y).toBe(row);
+    for (const other of g.shapes.filter(
+      (s) =>
+        s.element.$type !== "bpmn:Lane" &&
+        s.element.$type !== "bpmn:Participant" &&
+        s.element.id !== r,
+    )) {
+      const crosses =
+        other.y < row &&
+        other.y + other.height > row &&
+        other.x < Math.max(from.x, last.x) &&
+        other.x + other.width > Math.min(from.x, last.x);
+      expect(crosses, `${r} line crosses ${other.element.id}`).toBe(false);
+    }
+  }
+});
+
+it("does not spread the whole diagram to fit one branch label", async () => {
+  const g = await run(
+    [
+      ["S", "startEvent", "Start"],
+      ["A", "task", "Check submission"],
+      ["G", "exclusiveGateway", "Submission accepted?"],
+      ["B", "task", "Correct and resubmit", 1],
+      ["C", "task", "Record submission"],
+      ["D", "task", "Notify client"],
+      ["E", "endEvent", "Submitted"],
+    ],
+    [
+      ["S", "A"],
+      ["A", "G"],
+      ["G", "B", "Rejected / correction requested"],
+      ["B", "C"],
+      ["G", "C", "Accepted"],
+      ["C", "D"],
+      ["D", "E"],
+    ],
+    ["Owner", "Support"],
+  );
+  const c = shapeOf(g, "C"),
+    d = shapeOf(g, "D");
+  expect(d.x - c.x - c.width).toBe(70);
+  // The last lane reaches the bottom of its pool.
+  const pool = g.shapes.find((s) => s.element.$type === "bpmn:Participant");
+  const lanes = g.shapes.filter((s) => s.element.$type === "bpmn:Lane");
+  expect(Math.max(...lanes.map((l) => l.y + l.height))).toBe(
+    pool.y + pool.height,
+  );
+});

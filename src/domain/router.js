@@ -60,7 +60,17 @@ export function makeRouter(
   separators = [],
 ) {
   const blocked = new Set(),
-    used = new Map();
+    used = new Map(),
+    ends = new Map();
+  // Lines that share a source or a target may share a trunk without cost.
+  const mark = (key, source, target) => {
+    used.set(key, (used.get(key) || 0) + 1);
+    if (!ends.has(key)) ends.set(key, []);
+    ends.get(key).push([source, target]);
+  };
+  const sameEnd = (key, source, target) =>
+    (ends.get(key) || []).filter(([a, b]) => a === source || b === target)
+      .length;
   const snap = (value) => Math.round(value / GRID);
   for (const r of obstacles) {
     for (
@@ -98,6 +108,13 @@ export function makeRouter(
     x: r.x + (side === 0 ? r.width : side === 2 ? 0 : r.width / 2),
     y: r.y + (side === 1 ? r.height : side === 3 ? 0 : r.height / 2),
   });
+  const clearFace = (node, s) =>
+    [2, 3].every((n) => {
+      const p = port(node, s);
+      return !blocked.has(
+        pointKey(snap(p.x) + vectors[s][0] * n, snap(p.y) + vectors[s][1] * n),
+      );
+    });
   function preferred(source, target) {
     const boundary = source.element?.$type === "bpmn:BoundaryEvent";
     const backward = target.x + target.width / 2 < source.x + source.width / 2;
@@ -166,10 +183,50 @@ export function makeRouter(
           );
         });
       if (sy === ty) {
-        const pick = [1, 3].find((s) => free(source, s) && free(target, s));
+        const pick = [3, 1].find((s) => free(source, s) && free(target, s));
         if (pick !== undefined) return [pick, pick];
       } else if (free(source, side) && free(target, (side + 2) % 4))
         return [side, (side + 2) % 4];
+    }
+    // A gateway's branch to another row leaves the face toward that row,
+    // and a merge from another row enters its gateway from that side, so
+    // the straight path keeps the horizontal faces to itself.
+    if (!returning && !backward && !boundary) {
+      const sy = source.y + source.height / 2,
+        ty = target.y + target.height / 2;
+      if (sy !== ty && source.element?.$type?.endsWith("Gateway")) {
+        const side = ty > sy ? 1 : 3;
+        if (clearFace(source, side)) sourceSide = side;
+      } else if (sy !== ty && target.element?.$type?.endsWith("Gateway")) {
+        const side = sy > ty ? 1 : 3;
+        if (clearFace(target, side)) targetSide = side;
+      }
+    }
+    // A gateway's second branch to a later step on the same row cannot run
+    // straight through the steps between; it leaves over the top, so the
+    // straight branch keeps the right face to itself.
+    if (
+      !returning &&
+      !backward &&
+      !boundary &&
+      source.y + source.height / 2 === target.y + target.height / 2 &&
+      source.element?.$type?.endsWith("Gateway")
+    ) {
+      const mine = plannedEdges.find(
+        (e) => e.source === source && e.target === target,
+      );
+      const siblings = plannedEdges.filter(
+        (e) => e.source === source && e !== mine,
+      );
+      if (
+        mine &&
+        !mine.straight &&
+        siblings.some((e) => e.straight) &&
+        clearFace(source, 3)
+      ) {
+        sourceSide = 3;
+        if (clearFace(target, 3)) targetSide = 3;
+      }
     }
     // A returning branch leaves the top of its gateway, away from the
     // forward incoming line on the left. Task return entries stay at the
@@ -227,7 +284,7 @@ export function makeRouter(
             (i === 0 || i === length || !used.has(key)),
         )
       ) {
-        cells.forEach((key) => used.set(key, (used.get(key) || 0) + 1));
+        cells.forEach((key) => mark(key, source, target));
         return ports;
       }
     }
@@ -303,7 +360,7 @@ export function makeRouter(
           }
         }
         if (!valid || previous !== arrival) continue;
-        cells.forEach((key) => used.set(key, (used.get(key) || 0) + 1));
+        cells.forEach((key) => mark(key, source, target));
         return compact([
           ports[0],
           ...path.map((p) => ({ x: p.x * GRID, y: p.y * GRID })),
@@ -360,7 +417,7 @@ export function makeRouter(
           n.g +
           1 +
           (dir !== n.dir ? 4 : 0) +
-          (used.get(pk) || 0) * 3 +
+          ((used.get(pk) || 0) - sameEnd(pk, source, target)) * 3 +
           side * 2;
         if ((costs.get(key) ?? Infinity) <= g) continue;
         costs.set(key, g);
@@ -375,13 +432,13 @@ export function makeRouter(
     const path = [];
     for (let n = finish; n; n = n.prev) {
       path.push({ x: n.x * GRID, y: n.y * GRID });
-      const key = pointKey(n.x, n.y);
-      used.set(key, (used.get(key) || 0) + 1);
+      mark(pointKey(n.x, n.y), source, target);
     }
     return compact([ports[0], ...path.reverse(), ports[1]]);
   }
   const claims = new Map(),
     plans = new Map(),
+    planned = new Map(),
     incidences = new Map(),
     travel = new Set();
   const claim = (node) => {
@@ -478,7 +535,26 @@ export function makeRouter(
         best = mask;
       }
     }
-    if (best !== undefined) plans.set(node, best);
+    if (best !== undefined) {
+      plans.set(node, best);
+      // Remember the faces the plan actually expects to use; only those
+      // reserve their approach corridors.
+      const faces = new Set();
+      for (const item of incident) {
+        const choices = [0, 1, 2, 3].filter(
+          (side) =>
+            Boolean(best & (1 << side)) === item.outgoing &&
+            clear(node, side, item.outgoing),
+        );
+        if (choices.length)
+          faces.add(
+            choices.reduce((a, b) =>
+              sideCost(b, item.side) < sideCost(a, item.side) ? b : a,
+            ),
+          );
+      }
+      planned.set(node, faces);
+    }
   }
   // Keep future endpoint approaches clear of unrelated connections, even if
   // those connections are routed first in the imported XML.
@@ -486,6 +562,7 @@ export function makeRouter(
   for (const node of incidences.keys())
     for (let side = 0; side < 4; side++) {
       if (!clear(node, side, false)) continue;
+      if (planned.has(node) && !planned.get(node).has(side)) continue;
       const p = port(node, side),
         [dx, dy] = vectors[side];
       for (const n of [2, 3]) {

@@ -19,7 +19,12 @@ function assertGeometry(d, g) {
       expect(s.x + s.width).toBeLessThanOrEqual(parent.x + parent.width);
       expect(s.y + s.height).toBeLessThanOrEqual(parent.y + parent.height);
     }
-    if (s.label) expect(s.label.x + s.label.width / 2).toBe(cx(s));
+    // Gateway labels sit to the lower left, leaving the top and bottom
+    // faces free for branches; other labels are centered below.
+    if (s.label && s.element.$type.endsWith("Gateway")) {
+      expect(s.label.x + s.label.width).toBe(cx(s) - 20);
+      expect(s.label.y).toBe(cy(s) + 20);
+    } else if (s.label) expect(s.label.x + s.label.width / 2).toBe(cx(s));
     for (const other of nodes) {
       if (other === s || s.element.$parent !== other.element.$parent) continue;
       expect(intersects(s, other), "siblings overlap").toBe(false);
