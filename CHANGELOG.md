@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Automatic layout
+
+- Gateway labels sit at the lower left of the diamond, so branches can leave from the bottom.
+- Every step sits right after the step before it. A rework step that leads back to a much earlier step stays beside its decision instead of dropping under the earlier step at the end of a long line. Short rework runs that end next to their decision still run back under the step they revisit.
+- Branches take the nearest free row below their split, nested branches sit nearest their own split, and a row is used only if the line into the step is clear.
+- Loops and skip-ahead lines run over the top through a channel with room for each line.
+- Lines can turn straight into a step's face, which removes small jogs near targets.
+
 ## 1.0.0 (2026-12-06)
 
 First public release.

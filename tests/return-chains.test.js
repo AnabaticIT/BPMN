@@ -104,7 +104,8 @@ function invariant(g) {
     }
 }
 it("groups the return run and aligns its final task over the review for a straight vertical return", async () => {
-  const f = await returnChain(),
+  // The run ends next to its split, so it runs back under the review.
+  const f = await returnChain({ forward: 1 }),
     g = layout(f.definitions);
   const source = g.shapes.find((s) => s.element === f.terminal),
     target = g.shapes.find((s) => s.element === f.review);
@@ -267,7 +268,7 @@ it("respects already routed sequence-flow faces when adding a cross-pool message
 });
 
 it("closes gaps caused by a wider forward task in another lane", async () => {
-  const f = await returnChain();
+  const f = await returnChain({ forward: 1 });
   f.review.$parent.flowElements.find((e) => e.name === "Forward 1").name =
     "LongPurchasingAuthorizationReferenceForFinance";
   const g = layout(f.definitions);

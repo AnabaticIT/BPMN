@@ -146,9 +146,11 @@ it("takes a branch that skips steps on its row over the top", async () => {
   expect(Math.max(...skip.slice(1, -1).map((p) => p.y))).toBeLessThan(top);
 });
 
-it("keeps a return step's row clear of other steps along its incoming line", async () => {
-  // The two return steps revisit different earlier steps; each line into a
-  // return step runs along its own row without passing through the other.
+it("puts rework steps that revisit a step far back beside their decision", async () => {
+  // "Prepare for meeting" revisits a step several columns back. It sits
+  // right after the gateway that leads to it, reached by a short line,
+  // instead of under the step it revisits at the end of a line across the
+  // diagram. Every return step's incoming line stays clear of other shapes.
   const g = await run(
     [
       ["S", "startEvent", "Start"],
@@ -176,28 +178,32 @@ it("keeps a return step's row clear of other steps along its incoming line", asy
       ["R2", "D"],
     ],
   );
+  const gateway = shapeOf(g, "G2");
   for (const r of ["R1", "R2"]) {
-    const into = g.connections.find((c) => c.element.targetRef.id === r);
-    // Down from the gateway, then straight along the return row.
-    expect(into.points).toHaveLength(3);
-    const row = cy(shapeOf(g, r));
-    const last = into.points.at(-1);
-    expect(last.y).toBe(row);
-    const from = into.points.at(-2);
-    expect(from.y).toBe(row);
-    for (const other of g.shapes.filter(
-      (s) =>
-        s.element.$type !== "bpmn:Lane" &&
-        s.element.$type !== "bpmn:Participant" &&
-        s.element.id !== r,
-    )) {
-      const crosses =
-        other.y < row &&
-        other.y + other.height > row &&
-        other.x < Math.max(from.x, last.x) &&
-        other.x + other.width > Math.min(from.x, last.x);
-      expect(crosses, `${r} line crosses ${other.element.id}`).toBe(false);
+    if (r === "R1") {
+      const step = shapeOf(g, r);
+      expect(step.x).toBeGreaterThan(gateway.x + gateway.width);
+      expect(step.x - (gateway.x + gateway.width)).toBeLessThanOrEqual(200);
     }
+    const into = g.connections.find((c) => c.element.targetRef.id === r);
+    expect(into.points.length).toBeLessThanOrEqual(3);
+    for (const [a, b] of into.points
+      .slice(1)
+      .map((p, i) => [into.points[i], p]))
+      for (const other of g.shapes.filter(
+        (s) =>
+          s.element.$type !== "bpmn:Lane" &&
+          s.element.$type !== "bpmn:Participant" &&
+          s.element.id !== r &&
+          s.element.id !== "G2",
+      ))
+        expect(
+          Math.min(a.x, b.x) < other.x + other.width &&
+            Math.max(a.x, b.x) > other.x &&
+            Math.min(a.y, b.y) < other.y + other.height &&
+            Math.max(a.y, b.y) > other.y,
+          `${r} line crosses ${other.element.id}`,
+        ).toBe(false);
   }
 });
 

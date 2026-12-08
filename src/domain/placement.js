@@ -1,10 +1,14 @@
 // Lane-aware layered placement for one process scope.
 //
 // 1. A depth-first walk from the start events classifies back edges (loops).
+//    Every other flow points forward, so every step sits to the right of the
+//    step before it, including rework steps that lead back to earlier ones.
 // 2. Forward sequence flows define ranks (longest path from the starts).
-// 3. Each lane is split into tracks. A rank sweep gives every node the track
-//    nearest to the one its predecessor suggests, keeping the primary route
-//    on one line and stacking branches beside their split.
+// 3. Each lane is a grid of tracks (rows) by ranks (columns). Nodes are put
+//    in rank order on the row their predecessor suggests: the main route
+//    stays on its row and each other branch takes the nearest free row
+//    below its split. A row is free only if the straight line to the node
+//    is free too, and that line is reserved so later steps stay off it.
 // 4. Horizontal positions are the smallest that satisfy ordering constraints:
 //    a node starts after its predecessors and after the previous node on its
 //    track. Lanes and tracks therefore compact independently.
@@ -69,19 +73,21 @@ export function backEdges(nodes, edges, hostOf) {
   return back;
 }
 
-export function place({
-  nodes: allNodes,
-  edges: givenEdges,
-  boundaries,
-  rows,
-  inLane,
-  sizes,
-  labelSize,
-  left,
-  top,
-  density,
-  laneMinHeight,
-}) {
+export function place(input) {
+  let {
+    nodes,
+    edges: givenEdges,
+    boundaries,
+    rows,
+    inLane,
+    sizes,
+    labelSize,
+    left,
+    top,
+    density,
+    laneMinHeight,
+    rejectedChains = new Set(),
+  } = input;
   const hostOf = (e) => (is(e, "BoundaryEvent") ? e.attachedToRef : e);
   // A compensation handler hangs off its boundary event through an
   // association; for placement it behaves like an exception path.
@@ -104,43 +110,12 @@ export function place({
         }),
       ),
   ];
-  // A simple return chain (split -> steps -> earlier step) is placed after
-  // everything else, right to left, ending under or over the step it
-  // revisits so the final return is one straight vertical line.
-  const chainEdges = returnChainEdges(
-    allNodes.filter((n) => is(n, "FlowNode")),
-    edges.filter(
-      (e) => is(e, "SequenceFlow") && !is(e.sourceRef, "BoundaryEvent"),
-    ),
-  );
-  const chain = new Set(
-    allNodes.filter((n) => {
-      const incident = edges.filter(
-        (e) =>
-          is(e, "SequenceFlow") &&
-          (hostOf(e.sourceRef) === n || e.targetRef === n),
-      );
-      return (
-        incident.length &&
-        incident.every((e) => chainEdges.has(e.id)) &&
-        !boundaries.some((b) => b.attachedToRef === n)
-      );
-    }),
-  );
-  const nodes = allNodes.filter((n) => !chain.has(n));
-  const flowNodes = nodes.filter((n) => is(n, "FlowNode"));
+  const allNodes = nodes;
+  let flowNodes = nodes.filter((n) => is(n, "FlowNode"));
   const artifacts = nodes.filter((n) => !is(n, "FlowNode"));
-  const returns = backEdges(
-    flowNodes,
-    edges.filter((e) => !chainEdges.has(e.id)),
-    hostOf,
-  );
-  for (const id of chainEdges) returns.add(id);
-  const returnTargets = new Set(
-    edges.filter((e) => returns.has(e.id)).map((e) => e.targetRef),
-  );
+  const returns = backEdges(flowNodes, edges, hostOf);
   const ids = new Set(flowNodes.map((n) => n.id));
-  const forward = edges.filter(
+  let forward = edges.filter(
     (e) =>
       is(e, "SequenceFlow") &&
       !returns.has(e.id) &&
@@ -182,6 +157,63 @@ export function place({
         n,
         Math.min(...succs.get(n).map((e) => rank.get(e.targetRef))) - 1,
       );
+  // A rework run (split -> steps -> earlier step) that would end next to
+  // its split anyway is laid out right to left, ending under or over the
+  // step it revisits, so the return is one short vertical line. Runs that
+  // revisit a step far back stay beside their split like any other branch.
+  const chainEdges = returnChainEdges(
+    flowNodes,
+    edges.filter(
+      (e) => is(e, "SequenceFlow") && !is(e.sourceRef, "BoundaryEvent"),
+    ),
+  );
+  const chainNodes = flowNodes.filter((n) => {
+    const incident = edges.filter(
+      (e) =>
+        is(e, "SequenceFlow") &&
+        (hostOf(e.sourceRef) === n || e.targetRef === n),
+    );
+    return (
+      incident.length &&
+      incident.every((e) => chainEdges.has(e.id)) &&
+      !boundaries.some((b) => b.attachedToRef === n)
+    );
+  });
+  const chain = new Set();
+  for (const last of chainNodes) {
+    const back = (last.outgoing || []).find(
+      (e) => chainEdges.has(e.id) && !chainNodes.includes(e.targetRef),
+    );
+    if (!back || !rank.has(back.targetRef) || rejectedChains.has(last))
+      continue;
+    const run = [last];
+    let into;
+    for (let n = last; ;) {
+      into = (n.incoming || []).find((e) => chainEdges.has(e.id));
+      if (!into || !chainNodes.includes(into.sourceRef)) break;
+      if (run.includes(into.sourceRef)) break;
+      run.push((n = into.sourceRef));
+    }
+    const split = into && hostOf(into.sourceRef);
+    if (!split || !rank.has(split)) continue;
+    if (rank.get(split) - (rank.get(back.targetRef) + run.length - 1) > 1)
+      continue;
+    for (const n of run) chain.add(n);
+  }
+  for (const id of chainEdges) {
+    const e = edges.find((f) => f.id === id);
+    if (e && (chain.has(e.targetRef) || chain.has(hostOf(e.sourceRef))))
+      returns.add(id);
+  }
+  if (chain.size) {
+    nodes = nodes.filter((n) => !chain.has(n));
+    flowNodes = flowNodes.filter((n) => !chain.has(n));
+    for (const n of chain) ids.delete(n.id);
+    forward = forward.filter((e) => !returns.has(e.id));
+    for (const list of [...preds.values(), ...succs.values()])
+      for (let i = list.length - 1; i >= 0; i--)
+        if (returns.has(list[i].id)) list.splice(i, 1);
+  }
   const anchorOf = new Map();
   for (const a of artifacts) {
     const link = edges.find(
@@ -225,7 +257,7 @@ export function place({
   const extentRight = (n) =>
     sideLabel(n) ? 0 : Math.max(0, (labelSize(n)[0] - sizes.get(n.id)[0]) / 2);
   const widthOf = (n) => sizes.get(n.id)[0] + extentLeft(n) + extentRight(n);
-  // Horizontal spacing rules shared by the sweep and the final solve.
+  // Horizontal spacing rules shared by the grid and the final solve.
   const gap = 70 + density * 40;
   const boundaryRight = (host, source) => {
     const i = boundaries
@@ -245,8 +277,8 @@ export function place({
   const trackGap = (u, v) =>
     sizes.get(u.id)[0] + extentRight(u) + gap / 2 + 10 + extentLeft(v);
   // Branch keys: the path of sibling positions from a start event in a
-  // depth-first walk. Ordering rows by key nests each split's branches
-  // directly beneath it, inside the branches of any enclosing split.
+  // depth-first walk. The walk also fixes each node's parent, the step whose
+  // row it continues or branches from.
   const lineOut = (n) =>
     succs
       .get(n)
@@ -256,6 +288,25 @@ export function place({
             Number(is(b.sourceRef, "BoundaryEvent")) ||
           Number(primary.edges.has(b.id)) - Number(primary.edges.has(a.id)),
       );
+  // Each step continues the row of one predecessor, its parent: the
+  // predecessor on the main route, else the nearest one. A merge therefore
+  // sits beside the last step before it, not far from an early split.
+  const parentEdge = new Map();
+  for (const v of flowNodes) {
+    const options = preds.get(v);
+    if (!options.length) continue;
+    parentEdge.set(
+      v,
+      options.find((e) => primary.edges.has(e.id)) ??
+        options.toSorted(
+          (a, b) =>
+            rank.get(hostOf(b.sourceRef)) - rank.get(hostOf(a.sourceRef)) ||
+            Number(is(a.sourceRef, "BoundaryEvent")) -
+              Number(is(b.sourceRef, "BoundaryEvent")) ||
+            forward.indexOf(a) - forward.indexOf(b),
+        )[0],
+    );
+  }
   const key = new Map();
   const roots = [
     ...flowNodes.filter((n) => is(n, "StartEvent") && !preds.get(n).length),
@@ -269,19 +320,10 @@ export function place({
     const stack = [root];
     while (stack.length) {
       const u = stack.pop();
-      const out = [];
-      lineOut(u).forEach((e, j) => {
-        if (key.has(e.targetRef)) return;
-        // An exception path sits directly beneath its activity's row, above
-        // the branches that follow the activity.
-        key.set(
-          e.targetRef,
-          is(e.sourceRef, "BoundaryEvent")
-            ? [...key.get(u), ...Array(64).fill(0), 0.5 + j / 1000]
-            : [...key.get(u), j],
-        );
-        out.push(e);
-      });
+      const out = lineOut(u).filter(
+        (e) => parentEdge.get(e.targetRef) === e && !key.has(e.targetRef),
+      );
+      out.forEach((e, j) => key.set(e.targetRef, [...key.get(u), j]));
       for (const e of out.toReversed()) stack.push(e.targetRef);
     }
   }
@@ -292,113 +334,132 @@ export function place({
     }
     return 0;
   };
-  const sameRow = (a, b) => !compareKeys(key.get(a), key.get(b));
-  // First horizontal positions from the flow alone.
-  const x = new Map();
-  const order = nodes.toSorted(
+  // Grid of cells per lane: `${track}:${rank}` -> node or reserving flow.
+  const cells = rows.map(() => new Map());
+  const track = new Map();
+  const cell = (lane, t, r) => cells[lane].get(`${t}:${r}`);
+  const takenBy = (lane, t, r, owner) => {
+    const c = cell(lane, t, r);
+    return c !== undefined && c !== owner;
+  };
+  const isNode = (c) => c !== undefined && !is(c, "SequenceFlow");
+  const reserve = (lane, t, from, to, owner) => {
+    for (let r = from; r <= to; r++)
+      if (!cell(lane, t, r)) cells[lane].set(`${t}:${r}`, owner);
+  };
+  // Cells a flow from u needs to reach v on track t, straight from the
+  // side of u when they share a track, else down or up from u first.
+  const pathFree = (u, v, t, e, vertical = true) => {
+    const lane = laneOfNode.get(v),
+      ru = rank.get(u),
+      rv = rank.get(v);
+    for (let r = ru + 1; r < rv; r++) if (takenBy(lane, t, r, e)) return false;
+    if (laneOfNode.get(u) !== lane || track.get(u) === t) return true;
+    if (isNode(cell(lane, t, ru))) return false;
+    if (!vertical) return true;
+    const [a, b] = [track.get(u), t].sort((p, q) => p - q);
+    for (let s = a + 1; s < b; s++) if (isNode(cell(lane, s, ru))) return false;
+    return true;
+  };
+  // The nearest free track from `from` down; a track whose line would have
+  // to pass another step is used only when no other track is free.
+  const findTrack = (lane, r, from, u, v, e) => {
+    const last =
+      Math.max(from, ...[...cells[lane].keys()].map((k) => +k.split(":")[0])) +
+      1;
+    // A step whose flows all merge into steps on other routes prefers a row
+    // with a clear line to the nearest of them.
+    const merges = lineOut(v).some((f) => parentEdge.get(f.targetRef) === f)
+      ? []
+      : lineOut(v).filter(
+          (f) =>
+            laneOfNode.get(f.targetRef) === lane &&
+            !is(f.sourceRef, "BoundaryEvent"),
+        );
+    const reach = merges.length
+      ? Math.min(...merges.map((f) => rank.get(f.targetRef)))
+      : r + 1;
+    const outFree = (t) => {
+      for (let s = r + 1; s < reach; s++) if (cell(lane, t, s)) return false;
+      return true;
+    };
+    for (const strict of [true, false])
+      for (const vertical of [true, false])
+        for (let t = from; t <= last; t++)
+          if (
+            !takenBy(lane, t, r, e) &&
+            (!u || pathFree(u, v, t, e, vertical)) &&
+            (!strict || outFree(t))
+          )
+            return t;
+    return last + 1;
+  };
+  // Depth-first order: the main route first, then each split's branches,
+  // innermost first, so nested branches sit nearest their split.
+  const order = flowNodes.toSorted(
     (a, b) =>
+      compareKeys(key.get(a), key.get(b)) ||
       rank.get(a) - rank.get(b) ||
-      Number(is(b, "FlowNode")) - Number(is(a, "FlowNode")) ||
       nodes.indexOf(a) - nodes.indexOf(b),
   );
-  const flowX = () => {
-    for (const n of order) {
-      let at = left + extentLeft(n);
-      if (is(n, "FlowNode"))
-        for (const e of preds.get(n))
-          at = Math.max(at, x.get(hostOf(e.sourceRef)) + edgeOffset(e));
-      else if (anchorOf.get(n))
-        at = Math.max(
-          at,
-          x.get(anchorOf.get(n)) +
-            (sizes.get(anchorOf.get(n).id)[0] - sizes.get(n.id)[0]) / 2,
-        );
-      x.set(n, grid(at));
-    }
-  };
-  const track = new Map();
-  const assignTracks = () => {
-    track.clear();
-    const span = (n) => {
-      const start = x.get(n) - extentLeft(n) - gap / 2;
-      let end = x.get(n) + widthOf(n) - extentLeft(n) + gap / 2;
-      // The line to a successor on the same row stays clear.
-      if (is(n, "FlowNode"))
-        for (const e of lineOut(n))
-          if (
-            laneOfNode.get(e.targetRef) === laneOfNode.get(n) &&
-            !is(e.sourceRef, "BoundaryEvent") &&
-            sameRow(n, e.targetRef)
+  for (const v of order) {
+    const lane = laneOfNode.get(v),
+      r = rank.get(v);
+    const e = parentEdge.get(v);
+    const u = e && hostOf(e.sourceRef);
+    const t =
+      u && laneOfNode.get(u) === lane
+        ? // An exception path starts below its activity.
+          findTrack(
+            lane,
+            r,
+            track.get(u) + (is(e.sourceRef, "BoundaryEvent") ? 1 : 0),
+            u,
+            v,
+            e,
           )
-            end = Math.max(end, x.get(e.targetRef));
-      return [start, end];
-    };
-    const overlap = (a, b) => {
-      const [a0, a1] = span(a),
-        [b0, b1] = span(b);
-      return a0 < b1 && b0 < a1;
-    };
-    for (let lane = 0; lane < rows.length; lane++) {
-      const members = flowNodes
-        .filter((n) => laneOfNode.get(n) === lane)
-        .toSorted(
-          (a, b) =>
-            compareKeys(key.get(a), key.get(b)) ||
-            x.get(a) - x.get(b) ||
-            order.indexOf(a) - order.indexOf(b),
-        );
-      const placed = [];
-      for (const n of members) {
-        // A predecessor's span reaches its successor on purpose; that
-        // successor is the one node allowed inside it.
-        const near = placed.filter(
-          (m) =>
-            overlap(m, n) &&
-            !(
-              sameRow(m, n) &&
-              lineOut(m).some((e) => e.targetRef === n) &&
-              x.get(m) < x.get(n)
-            ),
-        );
-        const above = near.filter(
-          (m) => compareKeys(key.get(m), key.get(n)) < 0,
-        );
-        let t = Math.max(0, ...above.map((m) => track.get(m) + 1));
-        // A node continuing an earlier row shares it when nothing else on
-        // that row is in the way.
-        const pred = preds
-          .get(n)
-          .map((e) => hostOf(e.sourceRef))
-          .find((p) => laneOfNode.get(p) === lane && sameRow(p, n));
-        if (
-          pred &&
-          track.has(pred) &&
-          !near.some((m) => track.get(m) === track.get(pred))
-        )
-          t = Math.max(t, track.get(pred));
-        while (near.some((m) => track.get(m) === t)) t++;
-        track.set(n, t);
-        placed.push(n);
+        : findTrack(lane, r, 0, u, v, e);
+    track.set(v, t);
+    cells[lane].set(`${t}:${r}`, v);
+    if (u && laneOfNode.get(u) === lane)
+      reserve(lane, t, rank.get(u) + (track.get(u) === t ? 1 : 0), r - 1, e);
+    // The main route out of v keeps its track up to its next step, so
+    // steps placed before that step stay off the line.
+    const next = lineOut(v).filter(
+      (f) =>
+        laneOfNode.get(f.targetRef) === lane &&
+        !is(f.sourceRef, "BoundaryEvent"),
+    );
+    const main = next.find((f) => parentEdge.get(f.targetRef) === f);
+    if (main && main === lineOut(v)[0])
+      reserve(lane, t, r + 1, rank.get(main.targetRef) - 1, main);
+    else if (!lineOut(v).some((f) => parentEdge.get(f.targetRef) === f))
+      // A step whose flows all merge into steps placed through other
+      // routes keeps its line to the nearest of them clear.
+      for (const f of next
+        .toSorted((a, b) => rank.get(a.targetRef) - rank.get(b.targetRef))
+        .slice(0, 1)) {
+        const to = rank.get(f.targetRef) - 1;
+        let free = true;
+        for (let s = r + 1; s <= to; s++) if (cell(lane, t, s)) free = false;
+        if (free) reserve(lane, t, r + 1, to, f);
       }
-      // Artifacts go above their anchor where there is room.
-      for (const n of nodes.filter(
-        (n) => !is(n, "FlowNode") && laneOfNode.get(n) === lane,
-      )) {
-        const anchor = anchorOf.get(n);
-        // A return path arrives at its target from above or below; keep
-        // the artifact on the other side of a target that has one.
-        const below = anchor && returnTargets.has(anchor);
-        const step = below ? 1 : -1;
-        let t = anchor && track.has(anchor) ? track.get(anchor) + step : -1;
-        const near = placed.filter((m) => overlap(m, n));
-        while (near.some((m) => track.get(m) === t)) t += step;
-        track.set(n, t);
-        placed.push(n);
-      }
-    }
-  };
-  flowX();
-  assignTracks();
+  }
+  // A return path arrives at its target from above or below; an artifact
+  // goes on the other side of a target that has one, else above its anchor.
+  const returnTargets = new Set(
+    edges.filter((e) => returns.has(e.id)).map((e) => e.targetRef),
+  );
+  for (const a of artifacts) {
+    const lane = laneOfNode.get(a) ?? 0;
+    laneOfNode.set(a, lane);
+    const anchor = anchorOf.get(a);
+    const step = anchor && returnTargets.has(anchor) ? 1 : -1;
+    let t = anchor && track.has(anchor) ? track.get(anchor) + step : -1;
+    while (isNode(cell(lane, t, rank.get(a)))) t += step;
+    track.set(a, t);
+    cells[lane].set(`${t}:${rank.get(a)}`, a);
+  }
   const laneTracks = rows.map((_, lane) =>
     [
       ...new Set(
@@ -409,6 +470,7 @@ export function place({
     ].sort((a, b) => a - b),
   );
   // Horizontal constraints: left(v) >= left(u) + d.
+  const x = new Map();
   const constraints = new Map(nodes.map((n) => [n, []]));
   const add = (u, v, d) => constraints.get(v).push([u, d]);
   for (const e of forward) add(hostOf(e.sourceRef), e.targetRef, edgeOffset(e));
@@ -416,7 +478,11 @@ export function place({
     for (const t of laneTracks[lane]) {
       const list = nodes
         .filter((n) => laneOfNode.get(n) === lane && track.get(n) === t)
-        .sort((a, b) => x.get(a) - x.get(b));
+        .sort(
+          (a, b) =>
+            rank.get(a) - rank.get(b) ||
+            Number(is(b, "FlowNode")) - Number(is(a, "FlowNode")),
+        );
       for (let i = 1; i < list.length; i++)
         add(list[i - 1], list[i], trackGap(list[i - 1], list[i]));
     }
@@ -425,15 +491,15 @@ export function place({
     if (anchor)
       add(anchor, a, (sizes.get(anchor.id)[0] - sizes.get(a.id)[0]) / 2);
   }
-  // Longest path over the constraint graph, in sweep order.
-  const sweepX = new Map(x);
+  // Longest path over the constraint graph, in rank order.
   const sorted = nodes.toSorted(
     (a, b) =>
-      sweepX.get(a) - sweepX.get(b) || order.indexOf(a) - order.indexOf(b),
+      rank.get(a) - rank.get(b) ||
+      Number(is(b, "FlowNode")) - Number(is(a, "FlowNode")),
   );
   const solve = () => {
     for (const n of nodes) x.set(n, left + extentLeft(n));
-    for (let pass = 0; pass < 4; pass++) {
+    for (let pass = 0; pass < nodes.length + 1; pass++) {
       let changed = false;
       for (const v of sorted)
         for (const [u, d] of constraints.get(v)) {
@@ -486,6 +552,16 @@ export function place({
         cursor = Math.max(cursor, b);
       }
       if (open || to - cursor >= 20) continue;
+      // A branch can also drop straight down from the split's own face.
+      if (
+        laneOfNode.get(u) === laneOfNode.get(v) &&
+        !blocking.some(
+          ([a, b]) =>
+            a < x.get(u) + sizes.get(u.id)[0] / 2 &&
+            b > x.get(u) + sizes.get(u.id)[0] / 2,
+        )
+      )
+        continue;
       add(u, v, cursor + 30 - x.get(u) + extentLeft(v));
       moved = true;
     }
@@ -596,6 +672,13 @@ export function place({
       .filter((t) => t >= 0)
       .sort((a, b) => Math.abs(a - prefer) - Math.abs(b - prefer) || a - b);
     const t = options.find(free) ?? Math.max(-1, ...tracksHere) + 1;
+    // In its target's lane the run must sit on the row right next to the
+    // target; anywhere else it is a detour, so lay it out forward instead.
+    if (laneOfNode.get(target) === lane && t !== prefer)
+      return place({
+        ...input,
+        rejectedChains: new Set([...rejectedChains, last]),
+      });
     corridors.push({ lane, track: t, lo, hi });
     for (const n of run) {
       x.set(n, at.get(n));
@@ -643,12 +726,15 @@ export function place({
     const loops = givenEdges.filter((e) => {
       const u = hostOf(e.sourceRef),
         v = e.targetRef;
-      if (!is(e, "SequenceFlow") || chainEdges.has(e.id)) return false;
+      if (!is(e, "SequenceFlow") || chain.has(u) || chain.has(v)) return false;
+      // A return from a lane above comes down into its target's top face.
+      if (returns.has(e.id) && onTop(v) && laneOfNode.get(u) < laneIndex)
+        return true;
       if (!onTop(u) || !onTop(v) || u === v) return false;
       if (returns.has(e.id)) return x.get(v) < x.get(u);
       return is(u, "Gateway") && between(u, v);
     }).length;
-    return Math.min(loops, 4) * 20;
+    return loops ? Math.min(loops, 4) * 20 + 20 : 0;
   };
   rows.forEach((lane, laneIndex) => {
     const laneTop = y;

@@ -385,7 +385,9 @@ export function makeRouter(
       const n = open.pop(),
         nk = `${n.x},${n.y},${n.dir}`;
       if ((costs.get(nk) ?? Infinity) < n.g) continue;
-      if (n.x === end.x && n.y === end.y && n.dir === arrival) {
+      // The last cell is two cells out from the face; a line may turn
+      // into it there, as a line may turn right after leaving its source.
+      if (n.x === end.x && n.y === end.y && n.dir !== (arrival + 2) % 4) {
         finish = n;
         break;
       }
