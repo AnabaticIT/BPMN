@@ -212,10 +212,21 @@ export function place({
     if (anchor && laneOfNode.has(anchor))
       laneOfNode.set(a, laneOfNode.get(anchor));
   }
-  const widthOf = (n) => Math.max(sizes.get(n.id)[0], labelSize(n)[0]);
+  // A named gateway's label sits to its lower left, so its top and bottom
+  // faces stay free for branches. Other external labels are centered.
+  const sideLabel = (n) => is(n, "Gateway") && labelSize(n)[0] > 0;
+  const extentLeft = (n) => {
+    const w = sizes.get(n.id)[0],
+      lw = labelSize(n)[0];
+    return sideLabel(n)
+      ? Math.max(0, lw + 20 - w / 2)
+      : Math.max(0, (lw - w) / 2);
+  };
+  const extentRight = (n) =>
+    sideLabel(n) ? 0 : Math.max(0, (labelSize(n)[0] - sizes.get(n.id)[0]) / 2);
+  const widthOf = (n) => sizes.get(n.id)[0] + extentLeft(n) + extentRight(n);
   // Horizontal spacing rules shared by the sweep and the final solve.
   const gap = 70 + density * 40;
-  const extentLeft = (n) => (widthOf(n) - sizes.get(n.id)[0]) / 2;
   const boundaryRight = (host, source) => {
     const i = boundaries
       .filter((b) => b.attachedToRef === host)
@@ -228,11 +239,11 @@ export function place({
     const labelRoom = e.name ? labelSize(e, true)[0] + 40 : 0;
     const from = is(e.sourceRef, "BoundaryEvent")
       ? boundaryRight(u, e.sourceRef) + 30
-      : sizes.get(u.id)[0] + Math.max(gap, labelRoom) + extentLeft(u);
+      : sizes.get(u.id)[0] + Math.max(gap, labelRoom) + extentRight(u);
     return from + extentLeft(v);
   };
   const trackGap = (u, v) =>
-    sizes.get(u.id)[0] + extentLeft(u) + gap / 2 + 10 + extentLeft(v);
+    sizes.get(u.id)[0] + extentRight(u) + gap / 2 + 10 + extentLeft(v);
   // Branch keys: the path of sibling positions from a start event in a
   // depth-first walk. Ordering rows by key nests each split's branches
   // directly beneath it, inside the branches of any enclosing split.
@@ -506,12 +517,21 @@ export function place({
       );
       if (room > x.get(n)) x.set(n, grid(room));
     }
-  // Return chains, right to left from the step they revisit.
-  for (const last of [...chain].filter((n) =>
-    (n.outgoing || []).some(
-      (e) => chainEdges.has(e.id) && !chain.has(e.targetRef),
-    ),
-  )) {
+  // Return chains, right to left from the step they revisit. Each claims
+  // the stretch of its row from the split to its last step.
+  const corridors = [];
+  // Chains revisiting later steps go first, so they take the rows nearest
+  // the main line and the longer corridors nest outside them.
+  const revisited = (n) =>
+    n.outgoing.find((e) => chainEdges.has(e.id) && !chain.has(e.targetRef))
+      ?.targetRef;
+  for (const last of [...chain]
+    .filter((n) =>
+      (n.outgoing || []).some(
+        (e) => chainEdges.has(e.id) && !chain.has(e.targetRef),
+      ),
+    )
+    .sort((a, b) => (x.get(revisited(b)) ?? 0) - (x.get(revisited(a)) ?? 0))) {
     const target = last.outgoing.find((e) => !chain.has(e.targetRef)).targetRef;
     if (!x.has(target)) continue;
     const run = [last];
@@ -541,16 +561,24 @@ export function place({
         grid(
           at.get(next) +
             sizes.get(next.id)[0] +
-            Math.max(extentLeft(next), 0) +
+            extentRight(next) +
             gap +
             extentLeft(n),
         ),
       );
     }
-    const lo = Math.min(...run.map((n) => at.get(n) - extentLeft(n))) - gap / 2,
-      hi =
-        Math.max(...run.map((n) => at.get(n) + widthOf(n) - extentLeft(n))) +
-        gap / 2;
+    const lo = Math.min(...run.map((n) => at.get(n) - extentLeft(n))) - gap / 2;
+    let hi =
+      Math.max(...run.map((n) => at.get(n) + widthOf(n) - extentLeft(n))) +
+      gap / 2;
+    // The line into the chain runs along its track from the split, so that
+    // stretch of the track must be free as well.
+    const first = run.at(-1);
+    for (const e of first.incoming || []) {
+      const from = hostOf(e.sourceRef);
+      if (chainEdges.has(e.id) && x.has(from) && laneOfNode.get(from) === lane)
+        hi = Math.max(hi, x.get(from) + sizes.get(from.id)[0] / 2);
+    }
     const used = nodes.filter((m) => laneOfNode.get(m) === lane);
     const free = (t) =>
       !used.some(
@@ -558,6 +586,9 @@ export function place({
           track.get(m) === t &&
           x.get(m) - extentLeft(m) < hi &&
           x.get(m) + widthOf(m) - extentLeft(m) > lo,
+      ) &&
+      !corridors.some(
+        (c) => c.lane === lane && c.track === t && c.lo < hi && c.hi > lo,
       );
     const tracksHere = [...new Set(used.map((m) => track.get(m)))];
     const prefer = laneOfNode.get(target) === lane ? track.get(target) + 1 : 0;
@@ -565,6 +596,7 @@ export function place({
       .filter((t) => t >= 0)
       .sort((a, b) => Math.abs(a - prefer) - Math.abs(b - prefer) || a - b);
     const t = options.find(free) ?? Math.max(-1, ...tracksHere) + 1;
+    corridors.push({ lane, track: t, lo, hi });
     for (const n of run) {
       x.set(n, at.get(n));
       track.set(n, t);
@@ -592,8 +624,35 @@ export function place({
   const shapes = [],
     laneBounds = [];
   let y = top;
+  // Loops between steps on a lane's first track run above that track, one
+  // channel per loop, instead of threading between the rows below.
+  const loopRoom = (laneIndex) => {
+    const first = laneTracks[laneIndex][0];
+    const onTop = (n) =>
+      n && laneOfNode.get(n) === laneIndex && track.get(n) === first;
+    const between = (a, b) =>
+      nodes.some(
+        (m) =>
+          m !== a &&
+          m !== b &&
+          onTop(m) &&
+          x.get(m) > Math.min(x.get(a), x.get(b)) &&
+          x.get(m) < Math.max(x.get(a), x.get(b)),
+      );
+    // Forward branches that skip steps on the same row also go over the top.
+    const loops = givenEdges.filter((e) => {
+      const u = hostOf(e.sourceRef),
+        v = e.targetRef;
+      if (!is(e, "SequenceFlow") || chainEdges.has(e.id)) return false;
+      if (!onTop(u) || !onTop(v) || u === v) return false;
+      if (returns.has(e.id)) return x.get(v) < x.get(u);
+      return is(u, "Gateway") && between(u, v);
+    }).length;
+    return Math.min(loops, 4) * 20;
+  };
   rows.forEach((lane, laneIndex) => {
     const laneTop = y;
+    y += loopRoom(laneIndex);
     for (const t of laneTracks[laneIndex]) {
       const members = nodes.filter(
         (n) => laneOfNode.get(n) === laneIndex && track.get(n) === t,
@@ -604,7 +663,8 @@ export function place({
         const h = sizes.get(n.id)[1];
         let extra = h / 2;
         const lh = labelSize(n)[1];
-        if (lh) extra += 10 + lh;
+        if (lh)
+          extra = sideLabel(n) ? Math.max(extra, 20 + lh) : extra + 10 + lh;
         const count = boundaries.filter((b) => b.attachedToRef === n).length;
         if (count) {
           const labels = boundaries

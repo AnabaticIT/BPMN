@@ -295,9 +295,10 @@ it("compacts the reported return-gateway example without stretching the forward 
     const a = shape(edge.element.sourceRef),
       b = shape(edge.element.targetRef);
     expect(edge.points).toHaveLength(2);
-    // Gateway labels need their own small clearance; task pairs use 70 units.
+    // A gateway's label sits to its lower left and needs that room; task
+    // pairs use 70 units.
     expect(b.x - a.x - a.width).toBe(
-      b.element.$type.endsWith("Gateway") ? 100 : 70,
+      b.element.$type.endsWith("Gateway") ? 180 : 70,
     );
   }
   expect(
@@ -339,7 +340,7 @@ it.each(["Requester", "Approver", "Finance"])(
               );
             expect(edge.points).toHaveLength(2);
             expect(target.x - source.x - source.width).toBe(
-              target.element.$type.endsWith("Gateway") ? 100 : 70,
+              target.element.$type.endsWith("Gateway") ? 180 : 70,
             );
           }
         }

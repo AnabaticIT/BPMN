@@ -195,7 +195,7 @@ export function layout(definitions) {
       return {
         left: half,
         right:
-          half +
+          (is(s.element, "Gateway") ? s.width / 2 : half) +
           (boundaries.some((b) => b.attachedToRef === s.element) ? 160 : 0),
       };
     };
@@ -206,6 +206,10 @@ export function layout(definitions) {
       ),
     );
     const height = snap(placed.height + (leaves.length ? 0 : 30));
+    // The bottom lane reaches the rounded scope edge, leaving no strip of
+    // pool below the last lane.
+    for (const b of laneBounds.values())
+      if (b.y + b.height === placed.height) b.height = height - b.y;
     if (leaves.length) {
       for (const lane of lanes.toReversed()) {
         if (lane.childLaneSet?.lanes?.length) {
@@ -262,13 +266,21 @@ export function layout(definitions) {
           ? boundaries.filter((b) => b.attachedToRef === host.element).length
           : 0;
         // A boundary label sits beside its event, clear of the bottom outlet.
+        // A gateway label sits to the lower left, clear of the incoming line
+        // and of the top and bottom faces that branches use. Other labels
+        // are centered below.
+        const cx = r.x + r.width / 2;
+        const [lx, ly] = host
+          ? [
+              boundaryIndex === siblings - 1 ? r.x + 40 : r.x - width,
+              host.y + host.height + 22,
+            ]
+          : is(r.element, "Gateway")
+            ? [cx - width - 20, r.y + r.height / 2 + 20]
+            : [cx - width / 2, r.y + r.height + 10];
         const label = {
-          x: host
-            ? boundaryIndex === siblings - 1
-              ? r.x + 40
-              : r.x - width
-            : r.x + r.width / 2 - width / 2,
-          y: host ? host.y + host.height + 22 : r.y + r.height + 10,
+          x: lx,
+          y: ly,
           width,
           height,
           element: r.element,
@@ -331,41 +343,44 @@ export function layout(definitions) {
         points = r.points;
       if (edge.name) {
         const [lw, lh] = labelDimensions(edge.name, true);
-        // Prefer the part of the line that belongs to this flow alone, near
-        // its source, then any other segment. Labels sit beside the line.
-        const segments = points.slice(1).map((p, i) => ({
-          a: points[i],
-          b: p,
-          index: i,
-          length: Math.abs(points[i].x - p.x) + Math.abs(points[i].y - p.y),
-        }));
+        // Candidates sit beside the line, nearest the source first, so a
+        // branch label reads next to the gateway it leaves.
         const candidates = [];
-        for (const seg of segments.toSorted(
-          (x, y) => y.length - x.length || x.index - y.index,
-        )) {
-          const horizontal = seg.a.y === seg.b.y;
-          for (const t of [0.5, 0.25, 0.75, 0.1, 0.9, 0]) {
-            const px = seg.a.x + (seg.b.x - seg.a.x) * t,
-              py = seg.a.y + (seg.b.y - seg.a.y) * t;
+        let along = 0;
+        for (let i = 1; i < points.length; i++) {
+          const a = points[i - 1],
+            b = points[i];
+          const length = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+          const horizontal = a.y === b.y;
+          for (let d = 0; d <= length; d += 10) {
+            const t = length ? d / length : 0;
+            const px = a.x + (b.x - a.x) * t,
+              py = a.y + (b.y - a.y) * t;
             const spots = horizontal
-              ? [-10 - lh, 8, -30 - lh, 28, -50 - lh, 48].flatMap((dy) =>
-                  [-lw / 2, 5, -lw - 5].map((dx) => [px + dx, py + dy]),
+              ? [-6 - lh, 6, -26 - lh, 26, -46 - lh, 46].flatMap((dy) =>
+                  [5, -lw / 2, -lw - 5].map((dx) => [px + dx, py + dy, dy]),
                 )
-              : [8, -8 - lw, 28, -28 - lw].flatMap((dx) =>
-                  [-lh / 2, 5, -lh - 5, 25, -lh - 25].map((dy) => [
+              : [8, -8 - lw, 28, -28 - lw, 48, -48 - lw].flatMap((dx) =>
+                  [5, -lh / 2, -lh - 5, -lh - 25].map((dy) => [
                     px + dx,
                     py + dy,
+                    dx,
                   ]),
                 );
-            for (const [lx, ly] of spots)
+            for (const [lx, ly, offset] of spots)
               candidates.push({
-                element: edge,
-                x: Math.round(lx / 10) * 10,
-                y: Math.round(ly / 10) * 10,
-                width: lw,
-                height: lh,
+                label: {
+                  element: edge,
+                  x: Math.round(lx / 10) * 10,
+                  y: Math.round(ly / 10) * 10,
+                  width: lw,
+                  height: lh,
+                },
+                at: along + d,
+                distance: along + d + Math.abs(offset),
               });
           }
+          along += length;
         }
         const conflicts = (label) => {
           if (
@@ -406,13 +421,16 @@ export function layout(definitions) {
           return n;
         };
         let best,
-          bestCost = Infinity;
-        for (const label of candidates) {
+          bestCost = Infinity,
+          bestScore = Infinity;
+        for (const { label, at, distance } of candidates) {
+          if (at > bestScore) break;
           const cost = conflicts(label);
-          if (cost < bestCost) {
+          const score = cost * 1000 + distance;
+          if (score < bestScore) {
             best = label;
             bestCost = cost;
-            if (!cost) break;
+            bestScore = score;
           }
         }
         if (bestCost && density < 3) {
