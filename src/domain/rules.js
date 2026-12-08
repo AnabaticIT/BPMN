@@ -283,24 +283,36 @@ export function dimensions(element) {
     const text = is(element, "TextAnnotation")
       ? element.text || ""
       : element.name || "";
-    const width = Math.max(
-      p.size[0],
-      Math.min(
-        280,
-        Math.ceil(
-          (Math.max(...text.split(/\s/).map((s) => s.length), 0) * 7) / 20,
-        ) *
-          20 +
-          40,
-      ),
-    );
+    // The editor draws names in a 16px font with about 5 units of padding
+    // per side. Wrap words the way the renderer does, widening the box
+    // until the name fits on four lines, then make it tall enough.
+    const words = text.split(/\s+/).filter(Boolean);
+    const lines = (width) => {
+      const room = (width - 10) / 9;
+      let count = words.length ? 1 : 0,
+        used = 0;
+      for (const w of words) {
+        const need = used ? used + 1 + w.length : w.length;
+        if (used && need > room) {
+          count += Math.ceil(w.length / room);
+          used = w.length % room || room;
+        } else if (!used && w.length > room) {
+          count += Math.ceil(w.length / room) - 1;
+          used = w.length % room || room;
+        } else used = need;
+      }
+      return count;
+    };
+    let width = p.size[0];
+    const longest = Math.max(0, ...words.map((w) => w.length));
+    while (width < 280 && (lines(width) > 4 || longest * 9 + 10 > width))
+      width += 20;
+    const marker = is(element, "Task") ? 0 : 20;
     return [
       width,
       Math.max(
         p.size[1],
-        Math.ceil(
-          (Math.ceil(text.length / ((width - 30) / 7)) * 18 + 30) / 20,
-        ) * 20,
+        Math.ceil((lines(width) * 20 + 20 + marker) / 20) * 20,
       ),
     ];
   }

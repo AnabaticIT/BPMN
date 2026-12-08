@@ -344,3 +344,24 @@ it("keeps a straight line across lanes clear of other steps", async () => {
       cx(start) - 20,
     );
 });
+
+it("sizes a task so its whole name fits inside the box", async () => {
+  const g = await run(
+    [
+      ["S", "startEvent", "Start"],
+      [
+        "A",
+        "task",
+        "Carry out required transfers, payments and other implementation steps",
+      ],
+      ["E", "endEvent", "Done"],
+    ],
+    [
+      ["S", "A"],
+      ["A", "E"],
+    ],
+  );
+  const a = shapeOf(g, "A");
+  expect(a.width).toBeGreaterThan(140);
+  expect(a.height).toBeGreaterThanOrEqual(100);
+});
