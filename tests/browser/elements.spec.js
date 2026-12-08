@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 
 const ready = async (page) => {
+  // The loader is absent before the app mounts, so first wait for the
+  // workspace the app stores once the diagram has loaded.
+  await page.waitForFunction(() => localStorage.getItem("bpmn-studio:v1"));
   await expect(page.getByText("Arranging process…")).toHaveCount(0, {
     timeout: 20000,
   });
