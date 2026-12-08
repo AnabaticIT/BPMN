@@ -251,6 +251,20 @@ export function layout(definitions) {
         height: 40,
       });
     }
+    // An event whose flow runs straight down to a step in its column keeps
+    // that line clear: its label moves to the lower left, like a gateway's.
+    const centerX = (r) => r.x + r.width / 2;
+    const verticalBelow = (r) =>
+      [...(r.element.outgoing || []), ...(r.element.incoming || [])].some(
+        (e) => {
+          const other = localShapes.find(
+            (s) =>
+              s !== r &&
+              (s.element === e.targetRef || s.element === e.sourceRef),
+          );
+          return other && centerX(other) === centerX(r) && other.y > r.y;
+        },
+      );
     for (const r of localShapes)
       if (externalLabel(r.element)) {
         const [width, height] = labelDimensions(r.element.name);
@@ -275,7 +289,7 @@ export function layout(definitions) {
               boundaryIndex === siblings - 1 ? r.x + 40 : r.x - width,
               host.y + host.height + 22,
             ]
-          : is(r.element, "Gateway")
+          : is(r.element, "Gateway") || verticalBelow(r)
             ? [cx - width - 20, r.y + r.height / 2 + 20]
             : [cx - width / 2, r.y + r.height + 10];
         const label = {
@@ -302,7 +316,9 @@ export function layout(definitions) {
         straight:
           source &&
           target &&
-          source.y + source.height / 2 === target.y + target.height / 2 &&
+          (source.y + source.height / 2 === target.y + target.height / 2 ||
+            (!returns.has(e.id) &&
+              source.x + source.width / 2 === target.x + target.width / 2)) &&
           (primary.edges.has(e.id) ||
             (e.sourceRef.outgoing?.length === 1 &&
               e.targetRef.incoming?.length === 1)),

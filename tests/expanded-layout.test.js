@@ -20,8 +20,19 @@ function assertGeometry(d, g) {
       expect(s.y + s.height).toBeLessThanOrEqual(parent.y + parent.height);
     }
     // Gateway labels sit to the lower left, leaving the top and bottom
-    // faces free for branches; other labels are centered below.
-    if (s.label && s.element.$type.endsWith("Gateway")) {
+    // faces free for branches, and so does the label of an event with a
+    // straight line down to a step in its column; other labels are
+    // centered below.
+    const below = [
+      ...(s.element.outgoing || []),
+      ...(s.element.incoming || []),
+    ].some((e) => {
+      const o = byElement.get(
+        e.targetRef === s.element ? e.sourceRef : e.targetRef,
+      );
+      return o && cx(o) === cx(s) && o.y > s.y;
+    });
+    if (s.label && (s.element.$type.endsWith("Gateway") || below)) {
       expect(s.label.x + s.label.width).toBe(cx(s) - 20);
       expect(s.label.y).toBe(cy(s) + 20);
     } else if (s.label) expect(s.label.x + s.label.width / 2).toBe(cx(s));

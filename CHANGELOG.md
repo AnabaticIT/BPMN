@@ -9,6 +9,10 @@
 - Branches take the nearest free row below their split, nested branches sit nearest their own split, and a row is used only if the line into the step is clear.
 - Loops and skip-ahead lines run over the top through a channel with room for each line.
 - Lines can turn straight into a step's face, which removes small jogs near targets.
+- Steps in one column share one vertical center line across rows and lanes, and every pair of neighbouring columns is the same distance apart.
+- A gateway's first branch to a lower row sits straight under the gateway.
+- When the next step is in another lane, it sits straight above or below the step before it, joined by one vertical line, as long as no other step would sit on that line.
+- An event joined by a straight vertical line keeps its label at the lower left, off the line.
 
 ## 1.0.0 (2026-12-06)
 

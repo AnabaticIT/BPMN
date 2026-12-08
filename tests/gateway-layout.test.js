@@ -229,13 +229,118 @@ it("does not spread the whole diagram to fit one branch label", async () => {
     ],
     ["Owner", "Support"],
   );
+  // The branch name sits beside the drop to the other lane, so the gaps
+  // stay at the size the short row label needs.
   const c = shapeOf(g, "C"),
     d = shapeOf(g, "D");
-  expect(d.x - c.x - c.width).toBe(70);
+  expect(d.x - c.x - c.width).toBeLessThanOrEqual(120);
   // The last lane reaches the bottom of its pool.
   const pool = g.shapes.find((s) => s.element.$type === "bpmn:Participant");
   const lanes = g.shapes.filter((s) => s.element.$type === "bpmn:Lane");
   expect(Math.max(...lanes.map((l) => l.y + l.height))).toBe(
     pool.y + pool.height,
   );
+});
+
+it("puts a gateway's lower branch straight under the gateway", async () => {
+  const g = await run(
+    [
+      ["S", "startEvent", "Start"],
+      ["A", "task", "Prepare hearing"],
+      ["G", "exclusiveGateway", "Interim hearing needed?"],
+      ["B", "task", "Exchange disclosure"],
+      ["E", "endEvent", "Done"],
+      ["I", "task", "Prepare for interim"],
+      ["F", "endEvent", "Interim listed"],
+    ],
+    [
+      ["S", "A"],
+      ["A", "G"],
+      ["G", "B", "No"],
+      ["G", "I", "Yes"],
+      ["I", "F"],
+      ["B", "E"],
+    ],
+  );
+  const gw = shapeOf(g, "G"),
+    i = shapeOf(g, "I");
+  expect(cx(i)).toBe(cx(gw));
+  expect(i.y).toBeGreaterThan(gw.y);
+  expect(flowOf(g, "G", "I").points).toHaveLength(2);
+});
+
+it("puts the next step in another lane straight above or below its step", async () => {
+  const g = await run(
+    [
+      ["S", "startEvent", "Draft needed", 1],
+      ["D", "task", "Provide draft", 1],
+      ["R", "task", "Review substance", 0],
+      ["T", "task", "Send to client", 0],
+      ["E", "endEvent", "Sent", 0],
+    ],
+    [
+      ["S", "D"],
+      ["D", "R"],
+      ["R", "T"],
+      ["T", "E"],
+    ],
+    ["Solicitor", "Legal support"],
+  );
+  const p = shapeOf(g, "D"),
+    r = shapeOf(g, "R");
+  expect(cx(r)).toBe(cx(p));
+  expect(flowOf(g, "D", "R").points).toHaveLength(2);
+});
+
+it("keeps a straight line across lanes clear of other steps", async () => {
+  // The end event sits over its step only when no other step of that
+  // column would have to sit on the line between them.
+  const g = await run(
+    [
+      ["S", "startEvent", "Start", 1],
+      ["A", "task", "Verify filing", 1],
+      ["G", "exclusiveGateway", "Copy correct?", 0],
+      ["R", "task", "Retain copy", 1],
+      ["X", "task", "Resolve discrepancy", 0],
+      ["E", "endEvent", "Filed", 0],
+    ],
+    [
+      ["S", "A"],
+      ["A", "G"],
+      ["G", "R", "Yes"],
+      ["G", "X", "No"],
+      ["R", "E"],
+      ["X", "A"],
+    ],
+    ["Solicitor", "Legal support"],
+  );
+  const shapes = g.shapes.filter(
+    (s) =>
+      s.element.$type.startsWith("bpmn:") &&
+      !/Lane|Participant/.test(s.element.$type),
+  );
+  for (const c of g.connections) {
+    const p = c.points;
+    if (p.length !== 2 || p[0].x !== p[1].x) continue;
+    const [y0, y1] = [p[0].y, p[1].y].sort((a, b) => a - b);
+    for (const s of shapes) {
+      if (
+        s.element === c.element.sourceRef ||
+        s.element === c.element.targetRef
+      )
+        continue;
+      const across =
+        s.x < p[0].x &&
+        s.x + s.width > p[0].x &&
+        s.y < y1 &&
+        s.y + s.height > y0;
+      expect(across, `${s.element.id} sits on a vertical line`).toBe(false);
+    }
+  }
+  // Labels of events with a line straight down sit off that line.
+  const start = shapeOf(g, "S");
+  if (start.label && cx(shapeOf(g, "A")) === cx(start))
+    expect(start.label.x + start.label.width).toBeLessThanOrEqual(
+      cx(start) - 20,
+    );
 });

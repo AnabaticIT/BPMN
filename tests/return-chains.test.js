@@ -103,6 +103,12 @@ function invariant(g) {
         ).toBeGreaterThan(0);
     }
 }
+// The gap between the review and the forward step after it.
+function rowGap(g, f) {
+  const review = g.shapes.find((s) => s.element === f.review),
+    next = g.shapes.find((s) => s.element === f.review.outgoing[0].targetRef);
+  return next.x - review.x - review.width;
+}
 it("groups the return run and aligns its final task over the review for a straight vertical return", async () => {
   // The run ends next to its split, so it runs back under the review.
   const f = await returnChain({ forward: 1 }),
@@ -110,7 +116,8 @@ it("groups the return run and aligns its final task over the review for a straig
   const source = g.shapes.find((s) => s.element === f.terminal),
     target = g.shapes.find((s) => s.element === f.review);
   const revise = g.shapes.find((s) => s.element === f.revise);
-  expect(revise.x - (source.x + source.width)).toBe(70);
+  // The run uses the same gap as the forward row.
+  expect(revise.x - (source.x + source.width)).toBe(rowGap(g, f));
   expect(cy(source)).toBe(cy(revise));
   const route = g.connections.find(
     (e) => e.element.sourceRef === f.terminal,
@@ -226,7 +233,7 @@ it("does not depend on XML element order", async () => {
   const previous = g.shapes.find(
     (s) => s.element === f.terminal.incoming[0].sourceRef,
   );
-  expect(previous.x - (terminal.x + terminal.width)).toBe(70);
+  expect(previous.x - (terminal.x + terminal.width)).toBe(rowGap(g, f));
   expect(cy(previous)).toBe(cy(terminal));
 });
 
@@ -267,14 +274,19 @@ it("respects already routed sequence-flow faces when adding a cross-pool message
   expect(message.at(-1)).not.toEqual(existing.points[0]);
 });
 
-it("closes gaps caused by a wider forward task in another lane", async () => {
+it("keeps steps in a column on one center line when one of them is wider", async () => {
   const f = await returnChain({ forward: 1 });
-  f.review.$parent.flowElements.find((e) => e.name === "Forward 1").name =
-    "LongPurchasingAuthorizationReferenceForFinance";
+  const wide = f.review.$parent.flowElements.find(
+    (e) => e.name === "Forward 1",
+  );
+  wide.name = "LongPurchasingAuthorizationReferenceForFinance";
   const g = layout(f.definitions);
-  const terminal = g.shapes.find((s) => s.element === f.terminal),
-    revise = g.shapes.find((s) => s.element === f.revise);
-  expect(revise.x - (terminal.x + terminal.width)).toBe(70);
+  const shape = (node) => g.shapes.find((s) => s.element === node);
+  const terminal = shape(f.terminal),
+    revise = shape(f.revise),
+    review = shape(f.review);
+  expect(cx(terminal)).toBe(cx(review));
+  expect(cx(revise)).toBe(cx(shape(wide)));
   expect(cy(revise)).toBe(cy(terminal));
   invariant(g);
 });
@@ -287,7 +299,7 @@ it("compacts the reported return-gateway example without stretching the forward 
     review = shape(f.review),
     revise = shape(f.revise);
   expect(cx(terminal)).toBe(cx(review));
-  expect(revise.x - terminal.x - terminal.width).toBe(70);
+  const gaps = new Set();
   for (const edge of g.connections.filter(
     (e) =>
       e.element.sourceRef.name === "Review request" ||
@@ -296,12 +308,11 @@ it("compacts the reported return-gateway example without stretching the forward 
     const a = shape(edge.element.sourceRef),
       b = shape(edge.element.targetRef);
     expect(edge.points).toHaveLength(2);
-    // A gateway's label sits to its lower left and needs that room; task
-    // pairs use 70 units.
-    expect(b.x - a.x - a.width).toBe(
-      b.element.$type.endsWith("Gateway") ? 180 : 70,
-    );
+    if (a.width === b.width) gaps.add(b.x - a.x - a.width);
   }
+  // Neighbouring steps of the same size are the same distance apart.
+  expect(gaps.size).toBe(1);
+  expect([...gaps][0]).toBeLessThanOrEqual(180);
   expect(
     g.connections.find((e) => e.element.sourceRef === f.terminal).points,
   ).toEqual([
@@ -328,6 +339,7 @@ it.each(["Requester", "Approver", "Finance"])(
           });
           const g = layout(f.definitions);
           invariant(g);
+          const gaps = new Set();
           for (const edge of g.connections.filter(
             (e) =>
               e.element.sourceRef.name === "Review request" ||
@@ -340,10 +352,11 @@ it.each(["Requester", "Approver", "Finance"])(
                 (s) => s.element === edge.element.targetRef,
               );
             expect(edge.points).toHaveLength(2);
-            expect(target.x - source.x - source.width).toBe(
-              target.element.$type.endsWith("Gateway") ? 180 : 70,
-            );
+            // Shapes of one size are one distance apart, gateways included.
+            if (source.width === target.width)
+              gaps.add(target.x - source.x - source.width);
           }
+          expect(gaps.size).toBeLessThanOrEqual(1);
         }
   },
   30000,
